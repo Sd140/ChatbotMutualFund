@@ -1,0 +1,14 @@
+# Keep the serverless bundle to what the API needs at runtime.
+.venv/
+.env
+.pytest_cache/
+__pycache__/
+tests/
+scripts/
+data/
+storage/raw/
+storage/processed/chunks.jsonl
+problemstatement.txt
+pytest.ini
+requirements-dev.txt
+*.md

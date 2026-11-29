@@ -12,15 +12,18 @@ Run: python -m src.phase3_embedding.embedder
 """
 from __future__ import annotations
 
+import shutil
 import sys
 from functools import lru_cache
+from pathlib import Path
 
-import chromadb
-from chromadb.config import Settings
-from sentence_transformers import SentenceTransformer
+from src import config  # first: sets HF_HOME on serverless before HF libs load
 
-from src import config
-from src.models import Chunk
+import chromadb  # noqa: E402
+from chromadb.config import Settings  # noqa: E402
+from sentence_transformers import SentenceTransformer  # noqa: E402
+
+from src.models import Chunk  # noqa: E402
 
 SMOKE_QUERY = "exit load of HDFC Mid Cap Fund"
 
@@ -46,10 +49,27 @@ def embed_query(text: str) -> list[float]:
 # ---------------------------------------------------------------------------
 # Vector store
 # ---------------------------------------------------------------------------
+def chroma_path() -> Path:
+    """Where the Chroma client should open the store.
+
+    Locally: storage/chroma. On serverless (read-only filesystem): the index
+    bundled in storage/chroma is copied once per container into the writable
+    temp dir, because SQLite/Chroma need write access even for reads.
+    """
+    if not config.IS_SERVERLESS:
+        config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+        return config.CHROMA_DIR
+    working = config.RUNTIME_DIR / "chroma"
+    if not working.exists() and config.CHROMA_DIR.exists():
+        working.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(config.CHROMA_DIR, working)
+    working.mkdir(parents=True, exist_ok=True)
+    return working
+
+
 @lru_cache(maxsize=1)
 def get_client() -> chromadb.ClientAPI:
-    config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-    return chromadb.PersistentClient(path=str(config.CHROMA_DIR),
+    return chromadb.PersistentClient(path=str(chroma_path()),
                                      settings=Settings(anonymized_telemetry=False))
 
 
@@ -60,8 +80,6 @@ def wipe_store() -> None:
     full rebuild wipes the directory instead. Only safe before a client is open
     in this process (i.e. from the ingestion CLI, not the running API).
     """
-    import shutil
-
     if get_client.cache_info().currsize:
         raise RuntimeError("wipe_store() must run before the Chroma client is opened")
     shutil.rmtree(config.CHROMA_DIR, ignore_errors=True)

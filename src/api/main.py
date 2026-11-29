@@ -5,9 +5,10 @@ FastAPI app exposing the RAG pipeline and serving the chat UI.
   POST /api/chat   {question} -> ChatResponse
   GET  /api/meta   examples, disclaimer, last_updated, source page names
   GET  /health     status + vector count
-  GET  /           frontend (static files)
+  GET  /           chat UI (static files in public/)
 
-Run: uvicorn src.api.main:app --reload --port 8000
+Run locally: uvicorn app:app --reload --port 8000
+On Vercel:   root app.py imports this app; public/ is served by Vercel's CDN.
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(messag
 logging.getLogger("faq").setLevel(logging.INFO)
 logger = logging.getLogger("faq.api")
 
-FRONTEND_DIR = config.ROOT / "frontend"
+PUBLIC_DIR = config.ROOT / "public"
 
 # Display names for the citation chips in the UI.
 SOURCE_NAMES = {
@@ -41,11 +42,16 @@ SOURCE_NAMES = {
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Warm up the embedding model and vector store so the first question is fast.
-    embed_query("warm up")
-    count = get_collection().count()
-    if count == 0:
-        logger.warning("Vector store is empty: run Phases 1-3 (python scripts/ingest.py)")
-    logger.info("Ready: %d vectors, LLM %s", count, config.LLM_MODEL)
+    # Never let a warm-up failure stop the app from starting (e.g. on a cold
+    # serverless start); the first request will surface the real error.
+    try:
+        embed_query("warm up")
+        count = get_collection().count()
+        if count == 0:
+            logger.warning("Vector store is empty: run Phases 1-3 (python scripts/ingest.py)")
+        logger.info("Ready: %d vectors, LLM %s", count, config.LLM_MODEL)
+    except Exception:
+        logger.exception("Warm-up failed")
     yield
 
 
@@ -76,5 +82,8 @@ def health() -> dict:
     return {"status": "ok", "vectors": get_collection().count(), "llm": config.LLM_MODEL}
 
 
-# Mounted last so /api/* and /health take precedence.
-app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+# Local / non-Vercel: serve the UI from public/. Mounted last so /api/* and
+# /health take precedence. On Vercel, public/ is served by the CDN instead and
+# may not be bundled into the function, so only mount when it exists.
+if PUBLIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=PUBLIC_DIR, html=True), name="public")

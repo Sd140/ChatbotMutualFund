@@ -42,7 +42,7 @@ requirements.txt
 
 ### Tasks
 
-1. **Create the folder structure** from architecture.md §3, including `storage/raw`, `storage/processed`, `storage/chroma`, `tests/`, and `frontend/`.
+1. **Create the folder structure** from architecture.md §3, including `storage/raw`, `storage/processed`, `storage/chroma`, `tests/`, and `public/`.
 2. **`requirements.txt`:**
    ```
    requests
@@ -536,9 +536,9 @@ python -m scripts.ask "What is the exit load?"
 
 ```
 src/api/main.py
-frontend/index.html
-frontend/styles.css
-frontend/app.js
+public/index.html
+public/styles.css
+public/app.js
 ```
 
 ### 6A — API (`src/api/main.py`)
@@ -547,14 +547,14 @@ frontend/app.js
    - `POST /api/chat`: body `ChatRequest{question}`; validates that it is non-empty and ≤ 500 characters (HTTP 422 otherwise); returns `answer(question)`.
    - `GET /api/meta`: `{examples: EXAMPLE_QUESTIONS, last_updated, disclaimer: DISCLAIMER}`.
    - `GET /health`: `{"status": "ok", "chunks": collection.count()}`.
-   - `app.mount("/", StaticFiles(directory="frontend", html=True))`, mounted **after** the API routes.
+   - `app.mount("/", StaticFiles(directory="public", html=True))`, mounted **after** the API routes.
 2. On startup, warm up the embedding model and Chroma collection so the first question isn't slow.
 3. Run with:
    ```bash
    uvicorn src.api.main:app --reload --port 8000
    ```
 
-### 6B — UI (`frontend/`)
+### 6B — UI (`public/`)
 
 1. **Layout (`index.html`):** a header (title, "Facts-only" badge), a scrollable `<main id="chat">`, and a fixed bottom bar with an auto-growing `<textarea>`, a send button, and the persistent disclaimer line under it.
 2. **Empty state:** welcome line ("Hi! Ask me facts about HDFC Mutual Fund schemes."), 3 example chips loaded from `/api/meta`, and the note **"Facts-only. No investment advice."** It is hidden after the first message.

@@ -3,12 +3,25 @@
 Every tunable value lives here so each RAG phase reads from one place.
 """
 import os
+import tempfile
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
+
+# ---------------------------------------------------------------------------
+# Runtime environment
+# ---------------------------------------------------------------------------
+# Vercel sets VERCEL=1. Its filesystem is read-only except the temp dir, so
+# anything that must be written at runtime (Hugging Face model cache, the
+# ChromaDB working copy) goes under RUNTIME_DIR there.
+IS_SERVERLESS = bool(os.getenv("VERCEL"))
+RUNTIME_DIR = Path(tempfile.gettempdir()) / "hdfc-mf-faq"
+if IS_SERVERLESS:
+    # Must be set before sentence-transformers / huggingface_hub are imported.
+    os.environ.setdefault("HF_HOME", str(RUNTIME_DIR / "hf"))
 
 # ---------------------------------------------------------------------------
 # Corpus: the ONLY pages that may be fetched. No internal links are followed.

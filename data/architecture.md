@@ -71,7 +71,7 @@ RAG bot groww/
 │   │   └── generator.py          # Groq call, answer assembly
 │   └── api/
 │       └── main.py               # FastAPI app: /api/chat, /api/meta, static files
-├── frontend/
+├── public/
 │   ├── index.html
 │   ├── styles.css
 │   └── app.js
@@ -271,7 +271,7 @@ Defined in `config.py`. The values depend on PRD open questions 2 and 3:
 |---|---|---|
 | `POST` | `/api/chat` | `{ "question": str }` → `ChatResponse` |
 | `GET` | `/api/meta` | `{ "examples": [3 strings], "last_updated": str, "disclaimer": str }` |
-| `GET` | `/` | serves `frontend/index.html` |
+| `GET` | `/` | serves `public/index.html` |
 
 - Input limits: question length ≤ 500 characters; empty input is rejected.
 - Stateless: no conversation history is stored server-side, and no PII-bearing input is logged.

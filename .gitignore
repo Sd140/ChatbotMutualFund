@@ -1,7 +1,11 @@
 .venv/
 .env
-storage/
 __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
+.vercel/
+
+# Raw page copies are only needed to rebuild; the built index
+# (storage/processed + storage/chroma) is committed so Vercel can serve it.
+storage/raw/

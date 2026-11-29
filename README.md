@@ -24,7 +24,7 @@ QUERY (online, per question, FastAPI)
      guardrails   PII block → advice / performance check
   4. RETRIEVAL  src/phase4_retrieval/retriever.py scheme filter + top-4 + relevance cutoff
   5. GENERATION src/phase5_generation/            Groq (qwen/qwen3.8-27b) + output validation
-  6. API + UI   src/api/main.py, frontend/        chat UI at http://localhost:8000
+  6. API + UI   src/api/main.py, public/          chat UI at http://localhost:8000
 ```
 
 **Corpus** (nothing else is fetched; links are never followed):
@@ -44,7 +44,7 @@ Requires Python 3.11+ (developed on 3.12).
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime deps + pytest
 
 cp .env.example .env        # then set GROQ_API_KEY (https://console.groq.com/keys)
 python -m scripts.check_groq   # confirms the key works and the model is available
@@ -55,8 +55,10 @@ python -m scripts.check_groq   # confirms the key works and the model is availab
 ```bash
 python scripts/ingest.py                      # build the index (live fetch, ~10 s)
 python scripts/ingest.py --use-cache          # rebuild from saved pages, no network
-uvicorn src.api.main:app --port 8000          # open http://localhost:8000
+uvicorn app:app --port 8000                   # open http://localhost:8000
 ```
+
+The built index (`storage/processed/documents.jsonl` and `storage/chroma/`) is committed so deployments can serve it without re-fetching. After re-running ingest, commit those files to update the deployed data.
 
 Terminal-only alternative: `python -m scripts.ask "What is the exit load of HDFC Mid Cap Fund?"`
 
@@ -89,7 +91,7 @@ Tests marked `index` are skipped until `scripts/ingest.py` has been run; `llm` t
 ## Demo script (about 3 minutes)
 
 1. **Ingestion:** `python scripts/ingest.py --use-cache` shows the three stage banners: Loading → Chunking → Embedding.
-2. **Start the UI:** `uvicorn src.api.main:app --port 8000` and open http://localhost:8000. Point out the welcome line, the 3 example questions and "Facts-only. No investment advice."
+2. **Start the UI:** `uvicorn app:app --port 8000` and open http://localhost:8000. Point out the welcome line, the 3 example questions and "Facts-only. No investment advice."
 3. **Facts:** click each example card. Each answer is ≤ 3 sentences, with a **Source** chip linking to the scheme page and a "Last updated from sources" line.
 4. **More facts:** "Exit load of HDFC Flexi Cap?", "Riskometer and benchmark of HDFC Mid Cap Fund?", "Who manages HDFC ELSS?"
 5. **Advice is refused:** "Should I buy HDFC Mid Cap Fund?" shows the "Not investment advice" box with an educational link.
@@ -108,7 +110,7 @@ Tests marked `index` are skipped until `scripts/ingest.py` has been run; `llm` t
 | Buy/sell questions get a polite refusal with an educational link | ✅ | `test_e2e.py::test_advice_is_refused` |
 | Return questions get a link, not numbers | ✅ | `test_e2e.py::test_performance_links_factsheet_without_numbers` |
 | PII (PAN, Aadhaar, account no., OTP, email, phone) rejected and not stored | ✅ | `test_guardrails.py`, `test_e2e.py::test_pii_is_blocked`; the question is never logged or sent to the LLM |
-| UI: welcome line, 3 examples, facts-only note, disclaimer, input at bottom | ✅ | `frontend/`; `test_e2e.py::test_frontend_is_served`; checked in a browser at desktop and 375 px, light and dark |
+| UI: welcome line, 3 examples, facts-only note, disclaimer, input at bottom | ✅ | `public/`; `test_e2e.py::test_frontend_is_served`; checked in a browser at desktop and 375 px, light and dark |
 
 ## Design notes
 
@@ -117,6 +119,25 @@ Tests marked `index` are skipped until `scripts/ingest.py` has been run; `llm` t
 - **Scheme filter.** When a question names a fund, retrieval only searches that fund's chunks and the AMC page.
 - **Layered guardrails.** Regex checks for PII and intent run before retrieval (instant, with no LLM call). The LLM prompt forbids advice and return figures, and a final output check enforces ≤ 3 sentences, a valid corpus link and no advice or return wording.
 - **Response types:** `answer`, `refusal`, `performance`, `pii_blocked`, `no_info`, `clarify`.
+
+## Deploying to Vercel
+
+The repo follows Vercel's FastAPI layout:
+
+| File | Role on Vercel |
+|---|---|
+| `app.py` | Entry point: exposes the FastAPI `app`, which handles `/api/*` and `/health` |
+| `public/` | Chat UI (`index.html`, `styles.css`, `app.js`), served from Vercel's CDN at `/` |
+| `requirements.txt` | Runtime dependencies (pytest lives in `requirements-dev.txt`) |
+| `.python-version` | Python 3.12 |
+| `.vercelignore` | Keeps tests, scripts, docs and raw pages out of the function bundle |
+| `storage/chroma`, `storage/processed/documents.jsonl` | Pre-built index, bundled with the function |
+
+Runtime behavior on Vercel (`VERCEL=1`):
+- The filesystem is read-only, so the bundled ChromaDB index is copied into the temp dir on cold start, and the Hugging Face model cache also lives in the temp dir.
+- Set **`GROQ_API_KEY`** in Vercel → Project → Settings → Environment Variables. `.env` is not deployed.
+
+**Open issue: bundle size.** The dependencies total about 1.5 GB (PyTorch alone is about 630 MB), well over Vercel's Python function size limit. Deploys will fail on size until the embedding stack is slimmed down, for example by running the same MiniLM model through ONNX instead of PyTorch.
 
 ## Known limitations
 
@@ -137,8 +158,9 @@ Tests marked `index` are skipped until `scripts/ingest.py` has been run; `llm` t
 │   ├── phase1_loading/   ├── phase2_chunking/   ├── phase3_embedding/
 │   ├── phase4_retrieval/ ├── phase5_generation/ (guardrails, prompts, generator)
 │   └── api/main.py       FastAPI app
-├── frontend/             index.html, styles.css, app.js
+├── app.py                Vercel / uvicorn entry point (exposes `app`)
+├── public/               chat UI: index.html, styles.css, app.js
 ├── scripts/              ingest, ask, check_groq, inspect_*, eval_retrieval
 ├── tests/                unit, retrieval, end-to-end
-└── storage/              generated (gitignored): raw pages, jsonl, ChromaDB
+└── storage/              raw/ (gitignored), processed/ + chroma/ (committed index)
 ```
