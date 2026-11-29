@@ -40,12 +40,13 @@ The system has two pipelines that share a vector store:
 |---|---|---|
 | Language | Python 3.11+ | |
 | Loading | `requests` + `beautifulsoup4` | Fallback: `playwright` if the pages turn out to be JS-rendered (verify in Phase 1). |
-| Embedding model | `all-MiniLM-L6-v2` via `sentence-transformers` | 384-dim vectors, normalized. |
+| Embedding model | `all-MiniLM-L6-v2`, ONNX export run by ChromaDB (`ONNXMiniLM_L6_V2`, ONNX Runtime, CPU) | 384-dim vectors, L2-normalized, 256-token truncation. PyTorch / `sentence-transformers` is not used (it made the deploy bundle 5.77 GB). |
 | Vector DB | ChromaDB (persistent, local) | Cosine distance (`hnsw:space = cosine`). |
 | LLM | Groq API, model `qwen/qwen3.8-27b` | Model ID to be confirmed (PRD open question 4). |
-| Backend API | FastAPI + Uvicorn | Serves `/api/*` and the static frontend. |
+| Backend API | FastAPI + Uvicorn | Serves `/api/*` and the static frontend locally; on Vercel, a serverless function (§16). |
 | Frontend | HTML + CSS + vanilla JS | Single page, no build step. |
-| Config / secrets | `python-dotenv`, `.env` | `GROQ_API_KEY` lives only in `.env` (gitignored). |
+| Config / secrets | `python-dotenv`, `.env` | `GROQ_API_KEY` lives only in `.env` (gitignored) locally, and in Vercel environment variables when deployed. |
+| Dependencies | `pyproject.toml` + `uv.lock`; `requirements.txt` / `requirements-dev.txt` | Runtime deps only in the main list (chromadb, groq, fastapi, pydantic, python-dotenv); ingestion, uvicorn and pytest are dev-only. |
 
 ## 3. Project Layout
 
@@ -77,13 +78,17 @@ RAG bot groww/
 │   └── app.js
 ├── scripts/
 │   └── ingest.py                 # runs Phase 1 → 2 → 3 (each also runnable alone)
-├── storage/                      # generated, gitignored
+├── storage/                      # generated; raw/ gitignored, processed/ + chroma/ committed (the index)
 │   ├── raw/                      # raw HTML per URL
 │   ├── processed/                # documents.jsonl, chunks.jsonl
 │   └── chroma/                   # ChromaDB persistence
 ├── tests/
+├── api/index.py                  # Vercel serverless entry (exposes the FastAPI app)
+├── app.py                        # same app for `uvicorn app:app`
+├── vercel.json
 ├── .env.example
-└── requirements.txt
+├── pyproject.toml, uv.lock       # runtime deps + dev group (Vercel installs with uv)
+└── requirements.txt, requirements-dev.txt
 ```
 
 Each phase reads the previous phase's output file and writes its own. This keeps every stage visible, independently runnable, and easy to demo (`python -m src.phase2_chunking.chunker` re-chunks without re-fetching).
@@ -163,13 +168,15 @@ Without the prefix, "Exit load of 1%..." looks identical across schemes and the 
 
 **Input:** `chunks.jsonl`. **Output:** ChromaDB collection `hdfc_mf_faq` in `storage/chroma/`.
 
-1. Load `SentenceTransformer("all-MiniLM-L6-v2")` once.
-2. Embed chunk texts in batches with `normalize_embeddings=True`.
-3. **Embeddings are computed explicitly in this phase and passed to Chroma** (`collection.upsert(ids, embeddings, documents, metadatas)`) rather than using Chroma's built-in embedding function. This keeps the Embedding stage visible and swappable.
+1. Load the model once (`lru_cache` singleton): ChromaDB's ONNX export of all-MiniLM-L6-v2, `ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])`. CPU only keeps results deterministic and avoids CoreML/GPU differences between the Mac used for ingestion and Linux on Vercel. Same weights as the sentence-transformers model, with 256-token truncation and L2-normalized 384-dim output. The ~80 MB model is downloaded on first use to `~/.cache/chroma/onnx_models/all-MiniLM-L6-v2`, or to `config.EMBEDDING_CACHE_DIR` in the temp dir on Vercel.
+2. Embed chunk texts in batches of 32.
+3. **Embeddings are computed explicitly in this phase and passed to Chroma** (`collection.upsert(ids, embeddings, documents, metadatas)`); the collection has no embedding function attached, even though the model comes from Chroma's package. This keeps the Embedding stage visible and swappable.
 4. Collection is created with `metadata={"hnsw:space": "cosine"}`.
 5. **Re-ingestion is idempotent:** the collection is cleared and rebuilt on each run, so stale chunks never remain.
 
 The same embedder instance (`embedder.embed_query`) is reused in Phase 4 so that query and document vectors always come from the same model.
+
+**Where the store is opened.** Ingestion (`get_collection(reset=True)`) writes `storage/chroma/` directly; that directory is the committed index. Serving (`get_collection()`, i.e. `chroma_path(write=False)`) copies it once into a working copy in the temp dir and opens that, because Chroma/SQLite write to the store even on reads and the deployed filesystem is read-only. As a side effect, local runs and tests never modify the committed index.
 
 ## 8. Phase 4 — Retrieval
 
@@ -308,7 +315,7 @@ Single-page chat in the style of Claude / ChatGPT, with styling suitable for Gro
 
 ## 12. Configuration
 
-`config.py` holds everything tunable in one place: `CORPUS` (5 URLs plus metadata), `SCHEME_ALIASES`, `EMBEDDING_MODEL = "all-MiniLM-L6-v2"`, `LLM_MODEL = "qwen/qwen3.8-27b"`, `TOP_K = 4`, `MIN_SIMILARITY`, chunk size and overlap, storage paths, fixed links (9.6), and the UI example questions.
+`config.py` holds everything tunable in one place: `CORPUS` (5 URLs plus metadata), `SCHEME_ALIASES`, `EMBEDDING_MODEL` (a label: `"all-MiniLM-L6-v2 (ONNX, via ChromaDB)"`), `EMBEDDING_CACHE_DIR` (temp-dir model cache on Vercel, `None` locally), `LLM_MODEL = "qwen/qwen3.8-27b"`, `TOP_K = 4`, `MIN_SIMILARITY`, chunk size and overlap, storage paths, fixed links (9.6), and the UI example questions.
 
 `.env`: `GROQ_API_KEY=...` (`.env.example` is committed with a blank value).
 
@@ -316,7 +323,7 @@ Single-page chat in the style of Claude / ChatGPT, with styling suitable for Gro
 
 | Phase | Deliverable | Done when |
 |---|---|---|
-| 0 | Project skeleton, `config.py`, `requirements.txt`, `.env.example` | `pip install -r requirements.txt` succeeds |
+| 0 | Project skeleton, `config.py`, `requirements.txt`, `.env.example` | `pip install -r requirements-dev.txt` succeeds |
 | 1 | Loading | `documents.jsonl` has 5 docs with all key facts for the 4 schemes |
 | 2 | Chunking | `chunks.jsonl` produced; fact chunks are visible per scheme |
 | 3 | Embedding | ChromaDB collection populated; count matches chunk count |
@@ -340,3 +347,11 @@ Single-page chat in the style of Claude / ChatGPT, with styling suitable for Gro
 | Statement-download info is not on the 5 pages | `no_info` response with the fallback link until PRD open question 1 is resolved. |
 | Groq model ID differs from the PRD | Model name lives in `config.py`; verify before Phase 5. |
 | Data goes stale | `fetched_at` shown on every answer; re-run `scripts/ingest.py` to refresh. |
+
+## 16. Deployment (Vercel)
+
+- **Entry point:** `api/index.py` exposes the FastAPI `app` as a Python serverless function. `vercel.json` rewrites `/api/*` and `/health` to it, sets a 60 s max duration, and bundles `src/**`, `storage/chroma/**` and `storage/processed/documents.jsonl` with the function.
+- **Frontend:** `public/` (`index.html`, `styles.css`, `app.js`) is served from Vercel's CDN at `/`, not by the function.
+- **Read-only filesystem** (`VERCEL=1` sets `config.IS_SERVERLESS`): on cold start the committed index is copied to the temp dir and opened there (§7), and the ONNX model is downloaded to the temp dir (`config.EMBEDDING_CACHE_DIR`). The model download (~80 MB) happens on a new container's first question and slows that request.
+- **Secrets:** `GROQ_API_KEY` is set in the Vercel project's environment variables; `.env` is not deployed.
+- **500 MB function limit:** Vercel installs with uv from `pyproject.toml` / `uv.lock` (runtime deps only). The bundle fits because (1) embeddings use ONNX Runtime instead of PyTorch, which had made the bundle 5.77 GB, (2) ingestion, server and test packages are in the dev group, and (3) `[tool.uv] exclude-dependencies = ["kubernetes"]` drops chromadb's unused `kubernetes` package (~119 MB). Estimated Linux bundle: ~338 MB. `.vercelignore` also keeps tests, scripts, docs and raw pages out.

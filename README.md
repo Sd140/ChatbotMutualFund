@@ -18,7 +18,7 @@ Each RAG stage is its own module and can be run on its own:
 INGESTION (offline, `python scripts/ingest.py`)
   1. LOADING    src/phase1_loading/loader.py      5 Groww URLs → documents.jsonl
   2. CHUNKING   src/phase2_chunking/chunker.py    fact + prose chunks → chunks.jsonl
-  3. EMBEDDING  src/phase3_embedding/embedder.py  all-MiniLM-L6-v2 → ChromaDB
+  3. EMBEDDING  src/phase3_embedding/embedder.py  all-MiniLM-L6-v2 (ONNX) → ChromaDB
 
 QUERY (online, per question, FastAPI)
      guardrails   PII block → advice / performance check
@@ -44,11 +44,14 @@ Requires Python 3.11+ (developed on 3.12).
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt   # runtime deps + pytest
+pip install -r requirements-dev.txt   # runtime deps + ingestion, uvicorn, pytest
+# or, with uv: uv sync   (installs from pyproject.toml / uv.lock, dev group included)
 
 cp .env.example .env        # then set GROQ_API_KEY (https://console.groq.com/keys)
 python -m scripts.check_groq   # confirms the key works and the model is available
 ```
+
+The embedding model (~80 MB, ONNX) is downloaded on first use to `~/.cache/chroma/onnx_models/`. PyTorch is not needed.
 
 ## Run
 
@@ -58,7 +61,7 @@ python scripts/ingest.py --use-cache          # rebuild from saved pages, no net
 uvicorn app:app --port 8000                   # open http://localhost:8000
 ```
 
-The built index (`storage/processed/documents.jsonl` and `storage/chroma/`) is committed so deployments can serve it without re-fetching. After re-running ingest, commit those files to update the deployed data.
+The built index (`storage/processed/documents.jsonl` and `storage/chroma/`) is committed so deployments can serve it without re-fetching. Only ingestion writes `storage/chroma/`; the API serves from a working copy in the temp dir, so running the app or tests never modifies the committed index. After re-running ingest, commit those files to update the deployed data.
 
 Terminal-only alternative: `python -m scripts.ask "What is the exit load of HDFC Mid Cap Fund?"`
 
@@ -130,16 +133,20 @@ The repo follows Vercel's FastAPI layout:
 | `vercel.json` | Rewrites `/api/*` and `/health` to the function; bundles `src/` and the index; 60 s max duration |
 | `app.py` | Same `app` for local runs (`uvicorn app:app`) and for Vercel's FastAPI preset |
 | `public/` | Chat UI (`index.html`, `styles.css`, `app.js`), served from Vercel's CDN at `/` |
-| `requirements.txt` | Runtime dependencies (pytest lives in `requirements-dev.txt`) |
+| `pyproject.toml` | Runtime dependencies (what Vercel installs, using uv; preferred over `requirements.txt`); a `dev` group for local tools; excludes chromadb's unused `kubernetes` dependency |
+| `uv.lock` | Locked versions for the uv install |
+| `requirements.txt` | Same runtime dependencies for pip installs (ingestion, uvicorn and pytest live in `requirements-dev.txt`) |
 | `.python-version` | Python 3.12 |
 | `.vercelignore` | Keeps tests, scripts, docs and raw pages out of the function bundle |
 | `storage/chroma`, `storage/processed/documents.jsonl` | Pre-built index, bundled with the function |
 
 Runtime behavior on Vercel (`VERCEL=1`):
-- The filesystem is read-only, so the bundled ChromaDB index is copied into the temp dir on cold start, and the Hugging Face model cache also lives in the temp dir.
+- The filesystem is read-only, so the bundled ChromaDB index is copied into the temp dir on cold start, and the ONNX embedding model is downloaded to the temp dir (`config.EMBEDDING_CACHE_DIR`).
 - Set **`GROQ_API_KEY`** in Vercel → Project → Settings → Environment Variables. `.env` is not deployed.
 
-**Open issue: bundle size.** The dependencies total about 1.5 GB (PyTorch alone is about 630 MB), well over Vercel's Python function size limit. Deploys will fail on size until the embedding stack is slimmed down, for example by running the same MiniLM model through ONNX instead of PyTorch.
+**Bundle size.** Vercel's Python function limit is 500 MB. The first deploy failed at 5.77 GB because sentence-transformers pulled in PyTorch and CUDA libraries. Embeddings now run the same all-MiniLM-L6-v2 model through ChromaDB's ONNX export (identical retrieval scores and eval results), dev-only packages stay out of the runtime dependencies, and `kubernetes` is excluded, bringing the estimated Linux bundle to about 338 MB.
+
+**Cold-start caveat.** The ONNX model is not in the bundle: each new container downloads it (~80 MB) to the temp dir on its first question, which slows that one request. Warm containers reuse it.
 
 ## Known limitations
 

@@ -59,11 +59,13 @@ requirements.txt
    ```
 
    Pin exact versions after the first successful install (`pip freeze`). Add `playwright` only if Phase 1 shows the pages need it.
+
+   > **Updated (Vercel deploy):** `sentence-transformers` was dropped (it pulled in PyTorch and made the deploy bundle 5.77 GB against Vercel's 500 MB limit); embeddings now use ChromaDB's bundled ONNX model (see Phase 3). Dependencies are split: `requirements.txt` holds runtime deps only (`chromadb`, `groq`, `fastapi`, `pydantic`, `python-dotenv`); `requirements-dev.txt` is `-r requirements.txt` plus `requests`, `beautifulsoup4`, `lxml`, `uvicorn[standard]`, `pytest`. The same split lives in `pyproject.toml` (runtime deps + a `dev` group) with `uv.lock`; Vercel installs from those with uv, and `[tool.uv] exclude-dependencies = ["kubernetes"]` drops chromadb's unused `kubernetes` package. Local install: `pip install -r requirements-dev.txt` or `uv sync`.
 3. **Virtual environment:**
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt   # updated: was requirements.txt before the runtime/dev split
    ```
 4. **`.env.example`** containing `GROQ_API_KEY=`. Copy it to `.env` and fill in the key from https://console.groq.com/keys.
 5. **`.gitignore`:** `.venv/`, `.env`, `storage/`, `__pycache__/`, `.pytest_cache/`.
@@ -99,7 +101,7 @@ requirements.txt
    }
 
    # Models
-   EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+   EMBEDDING_MODEL = "all-MiniLM-L6-v2 (ONNX, via ChromaDB)"   # label only; see Phase 3
    LLM_MODEL = "qwen/qwen3.8-27b"          # confirm with scripts/check_groq.py
    GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 
@@ -154,7 +156,7 @@ python -m scripts.check_groq
 
 ### Exit criteria
 
-- [ ] `pip install -r requirements.txt` succeeds inside `.venv`.
+- [ ] `pip install -r requirements-dev.txt` succeeds inside `.venv`.
 - [ ] `python -c "from src import config, models"` runs without errors.
 - [ ] `check_groq.py` prints `True`. If it prints `False`, choose the closest Qwen model from the list, update `LLM_MODEL`, and note the change in PRD open question 4.
 
@@ -282,22 +284,34 @@ src/phase3_embedding/embedder.py
 
 ### Tasks
 
-1. **Embedder wrapper** (a singleton, reused by Phase 4):
+1. **Embedder wrapper** (a singleton, reused by Phase 4).
+
+   > **Updated:** originally `sentence-transformers` (PyTorch). Replaced with ChromaDB's ONNX export of the same model so the Vercel bundle fits under 500 MB. Same weights, 256-token truncation, L2-normalised 384-dim vectors; retrieval results were unchanged (smoke-query similarities 0.885 / 0.848 / 0.730, eval 21/21).
+
    ```python
    from functools import lru_cache
-   from sentence_transformers import SentenceTransformer
+   from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
    from src import config
 
+   BATCH_SIZE = 32
+
    @lru_cache(maxsize=1)
-   def get_model() -> SentenceTransformer:
-       return SentenceTransformer(config.EMBEDDING_MODEL)
+   def get_model() -> ONNXMiniLM_L6_V2:
+       # CPU provider only, so Mac (ingest) and Linux (Vercel) give the same vectors.
+       model = ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])
+       if config.EMBEDDING_CACHE_DIR is not None:   # Vercel: only the temp dir is writable
+           model.DOWNLOAD_PATH = config.EMBEDDING_CACHE_DIR
+       return model
 
    def embed_texts(texts: list[str]) -> list[list[float]]:
-       return get_model().encode(texts, batch_size=32, normalize_embeddings=True,
-                                 show_progress_bar=True).tolist()
+       model = get_model()
+       vectors = []
+       for start in range(0, len(texts), BATCH_SIZE):
+           vectors.extend(v.tolist() for v in model(texts[start:start + BATCH_SIZE]))
+       return vectors
 
    def embed_query(text: str) -> list[float]:
-       return get_model().encode([text], normalize_embeddings=True)[0].tolist()
+       return get_model()([text])[0].tolist()
    ```
 2. **Chroma client helper:**
    ```python
@@ -313,9 +327,11 @@ src/phase3_embedding/embedder.py
        return client.get_or_create_collection(
            config.COLLECTION_NAME, metadata={"hnsw:space": "cosine"})
    ```
+
+   > **Updated:** the client now opens `chroma_path(write=reset)`. Ingestion (`reset=True`) writes `storage/chroma` (the committed index); serving opens a working copy in the temp dir, because Chroma/SQLite write even on reads and Vercel's filesystem is read-only. Local runs and tests therefore never modify the committed index.
 3. **`run()`:**
    - Load `CHUNKS_FILE`.
-   - `embed_texts([c.text for c in chunks])`: embeddings are computed **here**, not by Chroma's built-in embedding function.
+   - `embed_texts([c.text for c in chunks])`: embeddings are computed **here** and passed to Chroma; the collection has no embedding function attached.
    - `collection = get_collection(reset=True)`; `collection.upsert(ids=..., embeddings=..., documents=..., metadatas=...)`.
    - Print: number of chunks embedded, vector dimension (expect **384**), collection count.
 4. **Smoke query** at the end of `run()`: embed "exit load of HDFC Mid Cap Fund", query the top 3, and print the section, scheme and similarity (`1 - distance`).
@@ -326,7 +342,7 @@ src/phase3_embedding/embedder.py
 python -m src.phase3_embedding.embedder
 ```
 
-The first run downloads the model (~90 MB) from Hugging Face.
+The first run downloads the ONNX model (~80 MB) to `~/.cache/chroma/onnx_models/all-MiniLM-L6-v2` (on Vercel, to the temp dir via `config.EMBEDDING_CACHE_DIR`).
 
 ### Exit criteria
 
@@ -608,7 +624,7 @@ public/app.js
 2. **Acceptance review:** go through PRD §10 line by line and tick each item with evidence (test name or screenshot).
 3. **`README.md`** at the project root: what it is, setup (`venv`, `.env`), `python scripts/ingest.py`, `uvicorn …`, how to run tests, the RAG phase overview with links to `data/architecture.md`, and known limitations.
 4. **`scripts/ingest.py`:** runs `loader.run()` → `chunker.run()` → `embedder.run()` with a clear stage banner for each, so the 3 ingestion phases are visible in a demo.
-5. **Freeze dependencies:** `pip freeze > requirements.txt` (or pin the top-level packages only).
+5. **Pin dependencies:** top-level versions pinned in `requirements.txt` (runtime) and `requirements-dev.txt` (dev), mirrored in `pyproject.toml`; `uv lock` regenerates `uv.lock` after any change.
 6. **Demo script** (in the README): ingest → ask 3 example questions → advice question → PII question → show the source links.
 7. **Close the PRD open questions** with the findings from Phases 0, 1 and 5, and update `config.py` links accordingly.
 
