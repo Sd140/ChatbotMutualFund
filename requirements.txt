@@ -1,10 +1,6 @@
-requests==2.34.2
-beautifulsoup4==4.15.0
-lxml==6.2.0
-sentence-transformers==6.3.0
+# Runtime dependencies (what Vercel installs for the API function).
 chromadb==1.5.9
 groq==1.7.0
 fastapi==0.165.0
-uvicorn[standard]==0.55.0
-python-dotenv==1.2.4
 pydantic==2.14.4
+python-dotenv==1.2.4

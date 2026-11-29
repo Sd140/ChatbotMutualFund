@@ -3,73 +3,110 @@
 Embeds every chunk from `chunks.jsonl` (Phase 2) with all-MiniLM-L6-v2 and
 stores the vectors in a persistent ChromaDB collection.
 
-Embeddings are computed explicitly here (sentence-transformers) and handed to
-Chroma, rather than using Chroma's built-in embedding function, so the
-Embedding stage stays visible and swappable. Phase 4 reuses `embed_query` and
-`get_collection` so query and document vectors always come from the same model.
+The model runs through ONNX Runtime (ChromaDB's bundled ONNX export of
+all-MiniLM-L6-v2: same weights, 256-token truncation, L2-normalised 384-dim
+vectors) instead of PyTorch/sentence-transformers. That keeps the deployed
+dependencies small enough for a serverless function.
+
+Embeddings are still computed explicitly here and handed to Chroma (the
+collection has no embedding function), so the Embedding stage stays visible
+and swappable. Phase 4 reuses `embed_query` and `get_collection` so query and
+document vectors always come from the same model.
 
 Run: python -m src.phase3_embedding.embedder
 """
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from functools import lru_cache
 from pathlib import Path
 
-from src import config  # first: sets HF_HOME on serverless before HF libs load
+import chromadb
+from chromadb.config import Settings
+from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 
-import chromadb  # noqa: E402
-from chromadb.config import Settings  # noqa: E402
-from sentence_transformers import SentenceTransformer  # noqa: E402
-
-from src.models import Chunk  # noqa: E402
+from src import config
+from src.models import Chunk
 
 SMOKE_QUERY = "exit load of HDFC Mid Cap Fund"
+BATCH_SIZE = 32
 
 
 # ---------------------------------------------------------------------------
 # Embedding model (singleton)
 # ---------------------------------------------------------------------------
 @lru_cache(maxsize=1)
-def get_model() -> SentenceTransformer:
-    return SentenceTransformer(config.EMBEDDING_MODEL)
+def get_model() -> ONNXMiniLM_L6_V2:
+    # CPU provider only: deterministic, and avoids CoreML/GPU differences
+    # between a Mac (ingest) and Linux (Vercel) producing different vectors.
+    model = ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])
+    if config.EMBEDDING_CACHE_DIR is not None:
+        # The model (~80 MB) is downloaded on first use; on serverless the only
+        # writable place is the temp dir.
+        model.DOWNLOAD_PATH = config.EMBEDDING_CACHE_DIR
+    return model
 
 
 def embed_texts(texts: list[str], show_progress: bool = True) -> list[list[float]]:
-    return get_model().encode(texts, batch_size=32, normalize_embeddings=True,
-                              show_progress_bar=show_progress).tolist()
+    model = get_model()
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), BATCH_SIZE):
+        batch = texts[start:start + BATCH_SIZE]
+        vectors.extend(v.tolist() for v in model(batch))
+        if show_progress:
+            print(f"    embedded {min(start + BATCH_SIZE, len(texts))}/{len(texts)}")
+    return vectors
 
 
 def embed_query(text: str) -> list[float]:
-    return get_model().encode([text], normalize_embeddings=True,
-                              show_progress_bar=False)[0].tolist()
+    return get_model()([text])[0].tolist()
 
 
 # ---------------------------------------------------------------------------
 # Vector store
 # ---------------------------------------------------------------------------
-def chroma_path() -> Path:
+def chroma_path(write: bool = False) -> Path:
     """Where the Chroma client should open the store.
 
-    Locally: storage/chroma. On serverless (read-only filesystem): the index
-    bundled in storage/chroma is copied once per container into the writable
-    temp dir, because SQLite/Chroma need write access even for reads.
+    write=True (ingestion): storage/chroma itself, which is the committed index.
+    write=False (serving): a private working copy in the temp dir. Chroma and
+    SQLite write to the store even when only reading, and the deployed
+    filesystem is read-only, so serving never opens storage/chroma directly.
+    This also keeps the committed index unchanged by local runs and tests.
     """
-    if not config.IS_SERVERLESS:
+    if write:
         config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
         return config.CHROMA_DIR
-    working = config.RUNTIME_DIR / "chroma"
-    if not working.exists() and config.CHROMA_DIR.exists():
-        working.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(config.CHROMA_DIR, working)
-    working.mkdir(parents=True, exist_ok=True)
+
+    source_db = config.CHROMA_DIR / "chroma.sqlite3"
+    if not source_db.exists():  # no index built yet
+        empty = config.RUNTIME_DIR / "chroma-empty"
+        empty.mkdir(parents=True, exist_ok=True)
+        return empty
+
+    stat = source_db.stat()
+    working = config.RUNTIME_DIR / f"chroma-{stat.st_mtime_ns}-{stat.st_size}"
+    if not working.exists():
+        config.RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+        staging = config.RUNTIME_DIR / f".chroma-staging-{os.getpid()}"
+        shutil.rmtree(staging, ignore_errors=True)
+        shutil.copytree(config.CHROMA_DIR, staging)
+        try:
+            staging.rename(working)
+        except OSError:  # another process created it first
+            shutil.rmtree(staging, ignore_errors=True)
+        # Drop working copies of older index versions.
+        for old in config.RUNTIME_DIR.glob("chroma-*"):
+            if old != working and old.name != "chroma-empty":
+                shutil.rmtree(old, ignore_errors=True)
     return working
 
 
-@lru_cache(maxsize=1)
-def get_client() -> chromadb.ClientAPI:
-    return chromadb.PersistentClient(path=str(chroma_path()),
+@lru_cache(maxsize=2)
+def get_client(write: bool = False) -> chromadb.ClientAPI:
+    return chromadb.PersistentClient(path=str(chroma_path(write)),
                                      settings=Settings(anonymized_telemetry=False))
 
 
@@ -86,7 +123,9 @@ def wipe_store() -> None:
 
 
 def get_collection(reset: bool = False):
-    client = get_client()
+    """reset=True: open the committed store for writing and empty the
+    collection (ingestion). Otherwise: open the serving working copy."""
+    client = get_client(write=reset)
     if reset:
         try:
             client.delete_collection(config.COLLECTION_NAME)

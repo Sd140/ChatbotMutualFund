@@ -15,13 +15,12 @@ load_dotenv(ROOT / ".env")
 # Runtime environment
 # ---------------------------------------------------------------------------
 # Vercel sets VERCEL=1. Its filesystem is read-only except the temp dir, so
-# anything that must be written at runtime (Hugging Face model cache, the
-# ChromaDB working copy) goes under RUNTIME_DIR there.
+# anything written at runtime (the ONNX model download, the ChromaDB working
+# copy) goes under RUNTIME_DIR there.
 IS_SERVERLESS = bool(os.getenv("VERCEL"))
 RUNTIME_DIR = Path(tempfile.gettempdir()) / "hdfc-mf-faq"
-if IS_SERVERLESS:
-    # Must be set before sentence-transformers / huggingface_hub are imported.
-    os.environ.setdefault("HF_HOME", str(RUNTIME_DIR / "hf"))
+# None = ChromaDB's default model cache (~/.cache/chroma/onnx_models).
+EMBEDDING_CACHE_DIR = RUNTIME_DIR / "onnx_models" / "all-MiniLM-L6-v2" if IS_SERVERLESS else None
 
 # ---------------------------------------------------------------------------
 # Corpus: the ONLY pages that may be fetched. No internal links are followed.
@@ -70,7 +69,7 @@ SCHEME_ALIASES = {
 # ---------------------------------------------------------------------------
 # Models
 # ---------------------------------------------------------------------------
-EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_MODEL = "all-MiniLM-L6-v2 (ONNX, via ChromaDB)"
 LLM_MODEL = "qwen/qwen3.8-27b"  # confirm with: python -m scripts.check_groq
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 

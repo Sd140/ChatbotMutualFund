@@ -1,0 +1,31 @@
+[project]
+name = "hdfc-mf-faq-assistant"
+version = "1.0.0"
+description = "Facts-only RAG FAQ assistant for HDFC Mutual Fund schemes (Groww)"
+requires-python = ">=3.12,<3.13"
+# Runtime dependencies only: this is what Vercel installs for the API function.
+# Keep in sync with requirements.txt (used for local pip installs).
+dependencies = [
+    "chromadb==1.5.9",
+    "groq==1.7.0",
+    "fastapi==0.165.0",
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.4",
+]
+
+[dependency-groups]
+# Local only: ingestion (Phase 1), local server, tests.
+dev = [
+    "requests==2.34.2",
+    "beautifulsoup4==4.15.0",
+    "lxml==6.2.0",
+    "uvicorn[standard]==0.55.0",
+    "pytest==9.2.0",
+]
+
+[tool.uv]
+# chromadb depends on `kubernetes` (~119 MB installed), which is only used by
+# Chroma's server deployment tooling. A local PersistentClient works without it
+# (verified with the package import-blocked). Excluding it keeps the Vercel
+# function bundle well under the 500 MB limit.
+exclude-dependencies = ["kubernetes"]
