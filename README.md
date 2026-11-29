@@ -126,7 +126,9 @@ The repo follows Vercel's FastAPI layout:
 
 | File | Role on Vercel |
 |---|---|
-| `app.py` | Entry point: exposes the FastAPI `app`, which handles `/api/*` and `/health` |
+| `api/index.py` | Serverless function: exposes the FastAPI `app` (works with any framework preset) |
+| `vercel.json` | Rewrites `/api/*` and `/health` to the function; bundles `src/` and the index; 60 s max duration |
+| `app.py` | Same `app` for local runs (`uvicorn app:app`) and for Vercel's FastAPI preset |
 | `public/` | Chat UI (`index.html`, `styles.css`, `app.js`), served from Vercel's CDN at `/` |
 | `requirements.txt` | Runtime dependencies (pytest lives in `requirements-dev.txt`) |
 | `.python-version` | Python 3.12 |
