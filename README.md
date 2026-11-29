@@ -1,0 +1,144 @@
+# HDFC Mutual Fund FAQ Assistant (Groww)
+
+A small **facts-only** RAG chatbot that answers questions about four HDFC Mutual Fund schemes (expense ratio, exit load, minimum SIP, ELSS lock-in, riskometer, benchmark, fund managers and more), using **only** five public Groww pages. Every answer cites exactly one source link and ends with "Last updated from sources: <date>". It never gives investment advice.
+
+| Document | What it covers |
+|---|---|
+| [data/PRD.md](data/PRD.md) | Requirements, constraints, acceptance criteria |
+| [data/architecture.md](data/architecture.md) | Components, data flow, guardrails |
+| [data/Implementation.md](data/Implementation.md) | Phase-by-phase build plan and tracker |
+
+---
+
+## How it works
+
+Each RAG stage is its own module and can be run on its own:
+
+```
+INGESTION (offline, `python scripts/ingest.py`)
+  1. LOADING    src/phase1_loading/loader.py      5 Groww URLs → documents.jsonl
+  2. CHUNKING   src/phase2_chunking/chunker.py    fact + prose chunks → chunks.jsonl
+  3. EMBEDDING  src/phase3_embedding/embedder.py  all-MiniLM-L6-v2 → ChromaDB
+
+QUERY (online, per question, FastAPI)
+     guardrails   PII block → advice / performance check
+  4. RETRIEVAL  src/phase4_retrieval/retriever.py scheme filter + top-4 + relevance cutoff
+  5. GENERATION src/phase5_generation/            Groq (qwen/qwen3.8-27b) + output validation
+  6. API + UI   src/api/main.py, frontend/        chat UI at http://localhost:8000
+```
+
+**Corpus** (nothing else is fetched; links are never followed):
+
+| Page | URL |
+|---|---|
+| AMC overview | https://groww.in/mutual-funds/amc/hdfc-mutual-funds |
+| HDFC Large Cap Fund | https://groww.in/mutual-funds/hdfc-large-cap-fund-direct-growth |
+| HDFC Flexi Cap Fund | https://groww.in/mutual-funds/hdfc-equity-fund-direct-growth |
+| HDFC ELSS Tax Saver Fund | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth |
+| HDFC Mid Cap Fund | https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth |
+
+## Setup
+
+Requires Python 3.11+ (developed on 3.12).
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env        # then set GROQ_API_KEY (https://console.groq.com/keys)
+python -m scripts.check_groq   # confirms the key works and the model is available
+```
+
+## Run
+
+```bash
+python scripts/ingest.py                      # build the index (live fetch, ~10 s)
+python scripts/ingest.py --use-cache          # rebuild from saved pages, no network
+uvicorn src.api.main:app --port 8000          # open http://localhost:8000
+```
+
+Terminal-only alternative: `python -m scripts.ask "What is the exit load of HDFC Mid Cap Fund?"`
+
+### Inspecting each stage
+
+```bash
+python -m src.phase1_loading.loader --use-cache && python -m scripts.inspect_documents
+python -m src.phase2_chunking.chunker           && python -m scripts.inspect_chunks
+python -m src.phase3_embedding.embedder
+python -m scripts.eval_retrieval                # retrieval hit rate + similarity gap
+python -m src.phase4_retrieval.retriever "ELSS lock-in"
+```
+
+## Tests
+
+```bash
+pytest                  # everything (105 tests; LLM tests call Groq)
+pytest -m "not llm"     # offline: no Groq calls
+```
+
+| File | Covers |
+|---|---|
+| `tests/test_chunker.py` | chunk sizes, overlap, prefixes, unique IDs |
+| `tests/test_guardrails.py` | PII patterns, intent rules, sentence limit, output validation |
+| `tests/test_retrieval.py` | ≥ 90% top-4 hit rate, out-of-scope rejection, ambiguity, no cross-scheme leakage |
+| `tests/test_e2e.py` | every PRD scenario through `POST /api/chat`, API contract, UI served |
+
+Tests marked `index` are skipped until `scripts/ingest.py` has been run; `llm` tests also need `GROQ_API_KEY`.
+
+## Demo script (about 3 minutes)
+
+1. **Ingestion:** `python scripts/ingest.py --use-cache` shows the three stage banners: Loading → Chunking → Embedding.
+2. **Start the UI:** `uvicorn src.api.main:app --port 8000` and open http://localhost:8000. Point out the welcome line, the 3 example questions and "Facts-only. No investment advice."
+3. **Facts:** click each example card. Each answer is ≤ 3 sentences, with a **Source** chip linking to the scheme page and a "Last updated from sources" line.
+4. **More facts:** "Exit load of HDFC Flexi Cap?", "Riskometer and benchmark of HDFC Mid Cap Fund?", "Who manages HDFC ELSS?"
+5. **Advice is refused:** "Should I buy HDFC Mid Cap Fund?" shows the "Not investment advice" box with an educational link.
+6. **No performance claims:** "What were the 3-year returns of HDFC ELSS?" points to the scheme page, with no numbers.
+7. **Ambiguity:** "What is the exit load?" asks which fund you mean.
+8. **Privacy:** type "My PAN is ABCDE1234F". The page blocks it before sending, and the server blocks it as well.
+9. **Out of scope:** "What is the capital of France?" gets the "Not in sources" reply.
+
+## PRD acceptance criteria
+
+| Criterion (PRD §10) | Status | Evidence |
+|---|---|---|
+| Only the 5 URLs are loaded; no internal links followed | ✅ | `loader.py` iterates `config.CORPUS` only; request log shows 5 URLs + robots.txt |
+| Loading, Chunking, Embedding, Retrieval are separate modules | ✅ | `src/phase1_loading` … `src/phase4_retrieval`; `scripts/ingest.py` stage banners |
+| Answers ≤ 3 sentences, one corpus link, "Last updated from sources" | ✅ | `test_e2e.py::test_factual_answers` |
+| Buy/sell questions get a polite refusal with an educational link | ✅ | `test_e2e.py::test_advice_is_refused` |
+| Return questions get a link, not numbers | ✅ | `test_e2e.py::test_performance_links_factsheet_without_numbers` |
+| PII (PAN, Aadhaar, account no., OTP, email, phone) rejected and not stored | ✅ | `test_guardrails.py`, `test_e2e.py::test_pii_is_blocked`; the question is never logged or sent to the LLM |
+| UI: welcome line, 3 examples, facts-only note, disclaimer, input at bottom | ✅ | `frontend/`; `test_e2e.py::test_frontend_is_served`; checked in a browser at desktop and 375 px, light and dark |
+
+## Design notes
+
+- **Facts come from structured page data.** Groww embeds each page's data as JSON (`__NEXT_DATA__`); the loader reads facts from it instead of scraping visible text. Returns, rankings, pros/cons and holdings are deliberately **not loaded**, so the bot cannot repeat performance numbers.
+- **Fact chunks + contextual prefixes.** Each key fact is its own small chunk, labelled `[<fund> | <section>]`, so "exit load of Mid Cap" can't match Large Cap's near-identical chunk.
+- **Scheme filter.** When a question names a fund, retrieval only searches that fund's chunks and the AMC page.
+- **Layered guardrails.** Regex checks for PII and intent run before retrieval (instant, with no LLM call). The LLM prompt forbids advice and return figures, and a final output check enforces ≤ 3 sentences, a valid corpus link and no advice or return wording.
+- **Response types:** `answer`, `refusal`, `performance`, `pii_blocked`, `no_info`, `clarify`.
+
+## Known limitations
+
+- **Statement downloads:** none of the 5 pages explains how to download account or capital-gains statements, so those questions get "not in sources". Fixing this needs one more official page in the corpus (PRD open question 1).
+- **Factsheet and educational links:** the pages have no factsheet link, so performance questions link to the scheme page and refusals link to the AMC overview. Both are set in `src/config.py` (`FACTSHEET_URLS`, `EDUCATION_URL`).
+- **One link per answer:** a comparison such as "expense ratio of Large Cap vs Mid Cap" is answered correctly but cites only one of the two pages.
+- **General "how do I start a SIP?"** questions without a fund name are treated as needing a scheme and get the "which fund?" reply.
+- **Freshness:** data is as of the last ingest. Re-run `python scripts/ingest.py` to refresh it.
+- **Rule-based intent detection** can miss unusual phrasings of advice requests; the LLM prompt and output check are the backstop.
+
+## Project layout
+
+```
+├── data/                 PRD, architecture, implementation plan
+├── src/
+│   ├── config.py         all settings (URLs, models, thresholds, links)
+│   ├── models.py         Document, Chunk, ChatRequest, ChatResponse
+│   ├── phase1_loading/   ├── phase2_chunking/   ├── phase3_embedding/
+│   ├── phase4_retrieval/ ├── phase5_generation/ (guardrails, prompts, generator)
+│   └── api/main.py       FastAPI app
+├── frontend/             index.html, styles.css, app.js
+├── scripts/              ingest, ask, check_groq, inspect_*, eval_retrieval
+├── tests/                unit, retrieval, end-to-end
+└── storage/              generated (gitignored): raw pages, jsonl, ChromaDB
+```

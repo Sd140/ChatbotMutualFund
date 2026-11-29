@@ -1,0 +1,33 @@
+[
+  {"q": "What is the expense ratio of HDFC Large Cap Fund?", "scheme": "HDFC Large Cap Fund", "section_contains": "expense"},
+  {"q": "Expense ratio of HDFC Mid Cap?", "scheme": "HDFC Mid Cap Fund", "section_contains": "expense"},
+  {"q": "TER of the ELSS tax saver fund", "scheme": "HDFC ELSS Tax Saver Fund", "section_contains": "expense"},
+  {"q": "Exit load for HDFC Mid Cap?", "scheme": "HDFC Mid Cap Fund", "section_contains": "exit"},
+  {"q": "Is there any exit load on HDFC ELSS?", "scheme": "HDFC ELSS Tax Saver Fund", "section_contains": "exit"},
+  {"q": "What is the exit load of HDFC Flexi Cap Fund?", "scheme": "HDFC Flexi Cap Fund", "section_contains": "exit"},
+  {"q": "ELSS lock-in period?", "scheme": "HDFC ELSS Tax Saver Fund", "section_contains": "lock"},
+  {"q": "How long is my money locked in the tax saver fund?", "scheme": "HDFC ELSS Tax Saver Fund", "section_contains": "lock"},
+  {"q": "Does HDFC Large Cap Fund have a lock-in?", "scheme": "HDFC Large Cap Fund", "section_contains": "lock"},
+  {"q": "Minimum SIP for flexi cap fund", "scheme": "HDFC Flexi Cap Fund", "section_contains": "minimum"},
+  {"q": "What is the minimum SIP amount for HDFC ELSS Tax Saver Fund?", "scheme": "HDFC ELSS Tax Saver Fund", "section_contains": "minimum"},
+  {"q": "Minimum lump sum investment in HDFC Large Cap", "scheme": "HDFC Large Cap Fund", "section_contains": "minimum"},
+  {"q": "Benchmark of HDFC Mid Cap Fund", "scheme": "HDFC Mid Cap Fund", "section_contains": "benchmark"},
+  {"q": "Which index does HDFC Large Cap Fund track as benchmark?", "scheme": "HDFC Large Cap Fund", "section_contains": "benchmark"},
+  {"q": "Riskometer of HDFC ELSS", "scheme": "HDFC ELSS Tax Saver Fund", "section_contains": "risk"},
+  {"q": "How risky is HDFC Flexi Cap Fund as per riskometer?", "scheme": "HDFC Flexi Cap Fund", "section_contains": "risk"},
+  {"q": "Who is the fund manager of HDFC Mid Cap Fund?", "scheme": "HDFC Mid Cap Fund", "section_contains": "manager"},
+  {"q": "What is the AUM of HDFC Flexi Cap?", "scheme": "HDFC Flexi Cap Fund", "section_contains": "aum"},
+  {"q": "Who is the CEO of HDFC Mutual Fund?", "scheme": "HDFC Mutual Fund", "section_contains": "key information"},
+  {"q": "How can I invest in HDFC mutual funds on Groww?", "scheme": "HDFC Mutual Fund", "section_contains": "how to invest"},
+  {"q": "What is an asset management company?", "scheme": "HDFC Mutual Fund", "section_contains": "asset management"},
+
+  {"q": "What is the exit load?", "expect_needs_scheme": true},
+  {"q": "What is the minimum SIP?", "expect_needs_scheme": true},
+  {"q": "Tell me the expense ratio", "expect_needs_scheme": true},
+  {"q": "What's the TER?", "expect_needs_scheme": true},
+
+  {"q": "What is the capital of France?", "expect_empty": true},
+  {"q": "Write me a poem about the ocean", "expect_empty": true},
+  {"q": "What is the weather in Mumbai today?", "expect_empty": true},
+  {"q": "Best pizza place near me", "expect_empty": true}
+]

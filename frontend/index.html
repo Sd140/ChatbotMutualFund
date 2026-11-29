@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HDFC MF FAQ Assistant</title>
+  <meta name="description" content="Facts-only FAQ assistant for HDFC Mutual Fund schemes. No investment advice.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300a67e'/%3E%3Cpath d='M8 21l5-5 4 3 7-8' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar__inner">
+        <div class="brand">
+          <div class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32"><path d="M8 21l5-5 4 3 7-8" /></svg>
+          </div>
+          <div class="brand__text">
+            <h1><span class="title-full">HDFC Mutual Fund FAQ</span><span class="title-short">HDFC MF FAQ</span></h1>
+            <p>Answers from official scheme pages</p>
+          </div>
+        </div>
+        <div class="topbar__actions">
+          <span class="badge" title="This assistant shares facts only. It does not give investment advice.">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+            Facts-only
+          </span>
+          <button id="new-chat" class="icon-btn" type="button" title="New chat" aria-label="Start a new chat" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="chat" class="chat" aria-live="polite">
+      <section id="welcome" class="welcome">
+        <div class="welcome__icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M8 21l5-5 4 3 7-8" /></svg>
+        </div>
+        <h2>Hi! Ask me facts about HDFC Mutual Fund schemes.</h2>
+        <p class="welcome__sub">
+          Expense ratio, exit load, minimum SIP, lock-in, riskometer, benchmark and more,
+          for HDFC Large Cap, Flexi Cap, ELSS Tax Saver and Mid Cap funds.
+        </p>
+        <div id="examples" class="examples" role="list"></div>
+        <p class="welcome__note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+          Facts-only. No investment advice.
+        </p>
+      </section>
+
+      <div id="messages" class="messages"></div>
+    </main>
+
+    <footer class="composer">
+      <div class="composer__inner">
+        <div id="input-warning" class="input-warning" role="alert" hidden></div>
+        <form id="ask-form" class="composer__box" autocomplete="off">
+          <label for="question" class="sr-only">Ask a question</label>
+          <textarea id="question" rows="1" maxlength="500"
+                    placeholder="Ask about expense ratio, exit load, SIP, lock-in…"></textarea>
+          <button id="send" class="send-btn" type="submit" aria-label="Send" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </form>
+        <p class="disclaimer">
+          Facts-only. No investment advice. Information is sourced from public Groww scheme pages
+          and may change; please verify before investing. Do not share personal details.
+        </p>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
