@@ -2,11 +2,30 @@
 
 A small **facts-only** RAG chatbot that answers questions about four HDFC Mutual Fund schemes (expense ratio, exit load, minimum SIP, ELSS lock-in, riskometer, benchmark, fund managers and more), using **only** five public Groww pages. Every answer cites exactly one source link and ends with "Last updated from sources: <date>". It never gives investment advice.
 
+**Live demo:** https://chatbotmutualfund.vercel.app
+
+### Submission deliverables
+
+| # | Deliverable | Where |
+|---|---|---|
+| 1 | Working prototype | https://chatbotmutualfund.vercel.app |
+| 2 | Source list (15 official URLs) | [SOURCES.md](SOURCES.md) and [sources.csv](sources.csv) |
+| 3 | README: setup, scope, known limits | This file: [Scope](#scope), [Setup](#setup), [Known limitations](#known-limitations) |
+| 4 | Sample Q&A (10 queries, answers and links) | [SAMPLE_QA.md](SAMPLE_QA.md) |
+| 5 | Disclaimer snippet used in the UI | [DISCLAIMER.md](DISCLAIMER.md) |
+
 | Document | What it covers |
 |---|---|
 | [data/PRD.md](data/PRD.md) | Requirements, constraints, acceptance criteria |
 | [data/architecture.md](data/architecture.md) | Components, data flow, guardrails |
 | [data/Implementation.md](data/Implementation.md) | Phase-by-phase build plan and tracker |
+
+## Scope
+
+- **AMC:** HDFC Mutual Fund.
+- **Schemes (all Direct Plan – Growth):** HDFC Large Cap Fund, HDFC Flexi Cap Fund, HDFC ELSS Tax Saver Fund, HDFC Mid Cap Fund.
+- **Question types covered:** expense ratio, exit load, minimum SIP / lump sum, ELSS lock-in, riskometer, benchmark, fund managers, AUM, NAV, and AMC facts (fund house, CEO, CIO, trustees).
+- **Out of scope:** investment advice or recommendations (refused with an educational link), returns and performance (the bot links to the scheme page instead of quoting figures), and personal account data or PII (PAN, Aadhaar, account numbers, OTP, email, phone are blocked and never stored).
 
 ---
 
@@ -36,6 +55,8 @@ QUERY (online, per question, FastAPI)
 | HDFC Flexi Cap Fund | https://groww.in/mutual-funds/hdfc-equity-fund-direct-growth |
 | HDFC ELSS Tax Saver Fund | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth |
 | HDFC Mid Cap Fund | https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth |
+
+These five pages power the live bot today. The full list of 15 official sources is in [SOURCES.md](SOURCES.md) / [sources.csv](sources.csv); sources 6–15 (HDFC MF factsheet and scheme PDFs, CAMS and Groww Help statement pages, AMFI/SEBI education pages) are being ingested.
 
 ## Setup
 
@@ -150,8 +171,9 @@ Runtime behavior on Vercel (`VERCEL=1`):
 
 ## Known limitations
 
-- **Statement downloads:** none of the 5 pages explains how to download account or capital-gains statements, so those questions get "not in sources". Fixing this needs one more official page in the corpus (PRD open question 1).
-- **Factsheet and educational links:** the pages have no factsheet link, so performance questions link to the scheme page and refusals link to the AMC overview. Both are set in `src/config.py` (`FACTSHEET_URLS`, `EDUCATION_URL`).
+- **Statement downloads:** none of the 5 ingested pages explains how to download account or capital-gains statements (PRD open question 1). The official sources for this, the CAMS capital-gains statement page and the Groww Help Centre P&L statement page (sources 11–12 in [SOURCES.md](SOURCES.md)), are now identified and pending ingestion; until then the live bot answers "not in sources".
+- **Factsheet and educational links:** the 5 ingested pages have no factsheet link, so performance questions link to the scheme page and refusals link to the AMC overview. The HDFC MF factsheet (source 6) and AMFI/SEBI education pages (sources 13–15) are now identified and pending ingestion; until then those links stay as they are. Both are set in `src/config.py` (`FACTSHEET_URLS`, `EDUCATION_URL`).
+- **hdfcfund.com blocks automated access:** its HTML scheme pages return HTTP 403 to scripted requests, so official HDFC information is taken from its published PDFs (factsheet, KIMs, scheme summary) on `files.hdfcfund.com`.
 - **One link per answer:** a comparison such as "expense ratio of Large Cap vs Mid Cap" is answered correctly but cites only one of the two pages.
 - **General "how do I start a SIP?"** questions without a fund name are treated as needing a scheme and get the "which fund?" reply.
 - **Freshness:** data is as of the last ingest. Re-run `python scripts/ingest.py` to refresh it.
@@ -171,5 +193,9 @@ Runtime behavior on Vercel (`VERCEL=1`):
 ├── public/               chat UI: index.html, styles.css, app.js
 ├── scripts/              ingest, ask, check_groq, inspect_*, eval_retrieval
 ├── tests/                unit, retrieval, end-to-end
-└── storage/              raw/ (gitignored), processed/ + chroma/ (committed index)
+├── storage/              raw/ (gitignored), processed/ + chroma/ (committed index)
+├── SOURCES.md            source list (15 official URLs, with ingestion status)
+├── sources.csv           same source list, machine-readable
+├── SAMPLE_QA.md          10 sample questions and answers from the live site
+└── DISCLAIMER.md         disclaimer snippet used in the UI
 ```
