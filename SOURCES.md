@@ -1,6 +1,6 @@
 # Source list
 
-The 15 official, public URLs that make up the assistant's corpus. Machine-readable copy: [sources.csv](sources.csv).
+The 15 official, public URLs selected as sources for the assistant. Machine-readable copy: [sources.csv](sources.csv).
 
 - **Scope:** one AMC, HDFC Mutual Fund, and four schemes (Large Cap, Flexi Cap, ELSS Tax Saver and Mid Cap), all Direct Plan – Growth.
 - **Rules:**
@@ -9,7 +9,7 @@ The 15 official, public URLs that make up the assistant's corpus. Machine-readab
   - Only these exact URLs are loaded; links on them are not followed.
 - **All 15 URLs were checked on 2026-12-04 and returned HTTP 200.**
 
-## Scheme pages (Groww): ingested and live
+## Scheme pages (Groww)
 
 | # | Source | URL | Used for |
 |---|---|---|---|
@@ -43,8 +43,3 @@ The 15 official, public URLs that make up the assistant's corpus. Machine-readab
 | 13 | AMFI, Risk-o-meter | https://www.amfiindia.com/online-center/risk-o-meter | What the riskometer levels mean |
 | 14 | AMFI, Investor Corner | https://www.amfiindia.com/investor | Educational link for refusals |
 | 15 | SEBI, Investor Education Reading Material | https://investor.sebi.gov.in/iematerial.html | Educational link for refusals |
-
-## Notes
-
-- **Ingestion status:** sources 1–5 power the live prototype today. Sources 6–15 are being added to the corpus; [sources.csv](sources.csv) tracks this in its `ingested` column.
-- **Why PDFs for HDFC:** hdfcfund.com scheme pages (for example `https://www.hdfcfund.com/explore/mutual-funds/hdfc-large-cap-fund/direct`) block automated requests with HTTP 403. The same official information comes from HDFC's published KIM, SID summary and factsheet PDFs on `files.hdfcfund.com`, which can be fetched.
