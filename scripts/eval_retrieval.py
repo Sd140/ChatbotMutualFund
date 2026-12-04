@@ -14,6 +14,15 @@ from src import config
 from src.phase4_retrieval.retriever import retrieve
 
 EVAL_FILE = Path(__file__).resolve().parent.parent / "tests" / "eval_questions.json"
+URL_BY_DOC = {d["doc_id"]: d["url"] for d in config.CORPUS}
+
+
+def matches(item: dict, chunk) -> bool:
+    """An eval item expects either a scheme + section, or one of several docs."""
+    if "docs" in item:
+        return chunk.metadata["url"] in {URL_BY_DOC[d] for d in item["docs"]}
+    return (chunk.metadata["scheme"] == item["scheme"]
+            and item["section_contains"] in chunk.metadata["section"].lower())
 
 
 def main() -> int:
@@ -22,7 +31,7 @@ def main() -> int:
     args = parser.parse_args()
     items = json.loads(EVAL_FILE.read_text(encoding="utf-8"))
 
-    in_scope = [i for i in items if "scheme" in i]
+    in_scope = [i for i in items if "scheme" in i or "docs" in i]
     ambiguous = [i for i in items if i.get("expect_needs_scheme")]
     out_scope = [i for i in items if i.get("expect_empty")]
 
@@ -33,19 +42,15 @@ def main() -> int:
     for item in in_scope:
         r = retrieve(item["q"], min_similarity=args.threshold)
         in_best.append(r.best_similarity)
-        ok = any(c.metadata["scheme"] == item["scheme"]
-                 and item["section_contains"] in c.metadata["section"].lower()
-                 for c in r.chunks)
-        rank = next((n for n, c in enumerate(r.chunks, 1)
-                     if c.metadata["scheme"] == item["scheme"]
-                     and item["section_contains"] in c.metadata["section"].lower()), None)
+        rank = next((n for n, c in enumerate(r.chunks, 1) if matches(item, c)), None)
+        ok = rank is not None
         hits += ok
         print(f"  {'✔' if ok else '✘'} rank={rank or '-'} best={r.best_similarity:.3f}  {item['q']}")
         if not ok:
             misses.append((item, r))
         # Single-scheme questions must only return that scheme or the AMC page.
         if len(r.schemes) == 1:
-            leaked = [c for c in r.chunks if c.metadata["scheme"] not in (r.schemes[0], "HDFC Mutual Fund")]
+            leaked = [c for c in r.chunks if c.metadata["scheme"] not in (r.schemes[0], "HDFC Mutual Fund", "General")]
             if leaked:
                 leaks += 1
                 print(f"      ✘ leaked other schemes: {[c.metadata['scheme'] for c in leaked]}")

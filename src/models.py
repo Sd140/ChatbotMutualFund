@@ -4,9 +4,17 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 
+# amc/scheme: Groww pages; document: official AMC PDFs (KIM, scheme summary,
+# factsheet); help: statement / how-to pages; education: AMFI / SEBI pages.
+PageType = Literal["amc", "scheme", "document", "help", "education"]
+
+
 class Section(BaseModel):
     heading: str
     text: str
+    # Optional per-section scheme override, for documents that cover several
+    # schemes (e.g. the AMC factsheet). Falls back to Document.scheme.
+    scheme: Optional[str] = None
 
 
 class Document(BaseModel):
@@ -15,7 +23,7 @@ class Document(BaseModel):
     doc_id: str
     url: str
     scheme: str
-    page_type: Literal["amc", "scheme"]
+    page_type: PageType
     title: str
     sections: list[Section] = Field(default_factory=list)
     fetched_at: str  # ISO date; drives "Last updated from sources"
@@ -24,7 +32,7 @@ class Document(BaseModel):
 class ChunkMetadata(BaseModel):
     url: str
     scheme: str
-    page_type: Literal["amc", "scheme"]
+    page_type: PageType
     section: str
     fetched_at: str
     chunk_index: int

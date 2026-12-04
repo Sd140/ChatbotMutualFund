@@ -28,33 +28,121 @@ EMBEDDING_CACHE_DIR = RUNTIME_DIR / "onnx_models" / "all-MiniLM-L6-v2" if IS_SER
 CORPUS = [
     {
         "doc_id": "hdfc-amc",
+        "source_type": "groww_amc",
         "page_type": "amc",
         "scheme": "HDFC Mutual Fund",
         "url": "https://groww.in/mutual-funds/amc/hdfc-mutual-funds",
     },
     {
         "doc_id": "hdfc-large-cap",
+        "source_type": "groww_scheme",
         "page_type": "scheme",
         "scheme": "HDFC Large Cap Fund",
         "url": "https://groww.in/mutual-funds/hdfc-large-cap-fund-direct-growth",
     },
     {
         "doc_id": "hdfc-flexi-cap",
+        "source_type": "groww_scheme",
         "page_type": "scheme",
         "scheme": "HDFC Flexi Cap Fund",
         "url": "https://groww.in/mutual-funds/hdfc-equity-fund-direct-growth",
     },
     {
         "doc_id": "hdfc-elss",
+        "source_type": "groww_scheme",
         "page_type": "scheme",
         "scheme": "HDFC ELSS Tax Saver Fund",
         "url": "https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth",
     },
     {
         "doc_id": "hdfc-mid-cap",
+        "source_type": "groww_scheme",
         "page_type": "scheme",
         "scheme": "HDFC Mid Cap Fund",
         "url": "https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth",
+    },
+    # --- Official HDFC Mutual Fund documents (PDF) ---------------------------
+    {
+        "doc_id": "hdfc-factsheet",
+        "source_type": "pdf_factsheet",
+        "page_type": "document",
+        "scheme": "HDFC Mutual Fund",
+        "title": "HDFC MF Factsheet (October 2026)",
+        "url": "https://files.hdfcfund.com/s3fs-public/2026-11/HDFC%20MF%20Factsheet%20-%2031st%20Oct%202026.pdf",
+    },
+    {
+        "doc_id": "kim-large-cap",
+        "source_type": "pdf_scheme_doc",
+        "page_type": "document",
+        "scheme": "HDFC Large Cap Fund",
+        "title": "Key Information Memorandum – HDFC Large Cap Fund (May 2025)",
+        "url": "https://files.hdfcfund.com/s3fs-public/KIM/2025-05/KIM%20-%20HDFC%20Large%20Cap%20Fund%20dated%20May%2030%2C%202025.pdf",
+    },
+    {
+        "doc_id": "summary-flexi-cap",
+        "source_type": "pdf_scheme_doc",
+        "page_type": "document",
+        "scheme": "HDFC Flexi Cap Fund",
+        "title": "Scheme Summary Document – HDFC Flexi Cap Fund (Aug 2026)",
+        "url": "https://files.hdfcfund.com/s3fs-public/scheme_summary/2026-08/HDFCEQ_1786689286.pdf",
+    },
+    {
+        "doc_id": "kim-elss",
+        "source_type": "pdf_scheme_doc",
+        "page_type": "document",
+        "scheme": "HDFC ELSS Tax Saver Fund",
+        "title": "Key Information Memorandum – HDFC ELSS Tax Saver (June 2024)",
+        "url": "https://files.hdfcfund.com/s3fs-public/KIM/2024-06/KIM%20-%20HDFC%20ELSS%20Tax%20saver%20dated%20June%2028%2C%202024.pdf",
+    },
+    {
+        "doc_id": "kim-mid-cap",
+        "source_type": "pdf_scheme_doc",
+        "page_type": "document",
+        "scheme": "HDFC Mid Cap Fund",
+        "title": "Key Information Memorandum – HDFC Mid Cap Fund (Nov 2025)",
+        "url": "https://files.hdfcfund.com/s3fs-public/KIM/2025-11/KIM%20-%20HDFC%20Mid%20Cap%20Fund%20dated%20November%2021%2C%202025_1.pdf",
+    },
+    # --- Statements (how-to pages) -------------------------------------------
+    {
+        "doc_id": "groww-help-cas-cams",
+        "source_type": "html",
+        "page_type": "help",
+        "scheme": "General",
+        "title": "Groww Help – Consolidated Account Statement (CAS) from CAMS",
+        "url": "https://groww.in/help/mutual-funds/mf-track-and-switch/how-to-generate-my-consolidated-account-statement--cas--from-the-cams-website--60",
+    },
+    {
+        "doc_id": "groww-help-80c-proof",
+        "source_type": "html",
+        "page_type": "help",
+        "scheme": "General",
+        "title": "Groww Help – Tax proof for Section 80C (ELSS statement)",
+        "url": "https://groww.in/help/my-account/ma-others/where-can-i-get-the-tax-proof-for-section-80c",
+    },
+    # --- Investor education (regulator / industry body) ----------------------
+    {
+        "doc_id": "sebi-riskometer",
+        "source_type": "html",
+        "page_type": "education",
+        "scheme": "General",
+        "title": "SEBI – Understanding the Riskometer",
+        "url": "https://investor.sebi.gov.in/riskometer.html",
+    },
+    {
+        "doc_id": "amfi-investor-corner",
+        "source_type": "html",
+        "page_type": "education",
+        "scheme": "General",
+        "title": "AMFI – Investor Corner",
+        "url": "https://www.amfiindia.com/investor",
+    },
+    {
+        "doc_id": "sebi-investor-education",
+        "source_type": "html",
+        "page_type": "education",
+        "scheme": "General",
+        "title": "SEBI – Investor Education Reading Material",
+        "url": "https://investor.sebi.gov.in/iematerial.html",
     },
 ]
 CORPUS_URLS = {d["url"] for d in CORPUS}
@@ -99,12 +187,16 @@ DOCUMENTS_FILE = PROCESSED_DIR / "documents.jsonl"
 CHUNKS_FILE = PROCESSED_DIR / "chunks.jsonl"
 
 # ---------------------------------------------------------------------------
-# Fixed links (PRD open questions 2 & 3; defaults until decided)
+# Fixed links (PRD open questions 2 & 3)
 # ---------------------------------------------------------------------------
-AMC_URL = CORPUS[0]["url"]
-EDUCATION_URL = AMC_URL
+_BY_ID = {d["doc_id"]: d for d in CORPUS}
+AMC_URL = _BY_ID["hdfc-amc"]["url"]
 FALLBACK_URL = AMC_URL
-FACTSHEET_URLS = {d["scheme"]: d["url"] for d in CORPUS if d["page_type"] == "scheme"}
+# Refusals link to the regulator/industry investor-education hub.
+EDUCATION_URL = _BY_ID["amfi-investor-corner"]["url"]
+# Performance questions link to the official HDFC MF factsheet (all schemes).
+FACTSHEET_URL = _BY_ID["hdfc-factsheet"]["url"]
+FACTSHEET_URLS = {d["scheme"]: FACTSHEET_URL for d in CORPUS if d["page_type"] == "scheme"}
 
 # ---------------------------------------------------------------------------
 # UI

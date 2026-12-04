@@ -1,6 +1,6 @@
 """Phase 1 — LOADING.
 
-Fetches the 5 corpus pages listed in config.CORPUS (and nothing else) and turns
+Fetches the 15 corpus sources listed in config.CORPUS (and nothing else) and turns
 each one into a structured `Document` with `{heading, text}` sections.
 
 Extraction path chosen after the Phase 1 spike: **Path A**.
@@ -33,7 +33,8 @@ import re
 import sys
 import time
 import urllib.robotparser
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
@@ -69,26 +70,57 @@ def _get(url: str) -> requests.Response:
     raise RuntimeError(f"Failed to fetch {url}: {last_error}")
 
 
-def load_robots() -> urllib.robotparser.RobotFileParser:
-    rp = urllib.robotparser.RobotFileParser()
-    rp.parse(_get("https://groww.in/robots.txt").text.splitlines())
-    return rp
+def _host_robots(url: str, cache: dict) -> urllib.robotparser.RobotFileParser | None:
+    """robots.txt for the URL's host, fetched once per host.
+
+    Per RFC 9309, a 4xx response for robots.txt means no restrictions; only a
+    successfully parsed file can disallow a URL.
+    """
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    host = f"{parts.scheme}://{parts.netloc}"
+    if host not in cache:
+        rp = None
+        try:
+            print(f"  GET {host}/robots.txt")
+            resp = requests.get(f"{host}/robots.txt", headers={"User-Agent": USER_AGENT},
+                                timeout=TIMEOUT)
+            if resp.status_code == 200:
+                rp = urllib.robotparser.RobotFileParser()
+                rp.parse(resp.text.splitlines())
+        except requests.RequestException:
+            rp = None
+        cache[host] = rp
+    return cache[host]
 
 
-def fetch(entry: dict, robots: urllib.robotparser.RobotFileParser | None, use_cache: bool) -> str:
-    """Return the page HTML for a corpus entry, from cache or network."""
-    raw_path = config.RAW_DIR / f"{entry['doc_id']}.html"
+def raw_path_for(entry: dict) -> "Path":
+    ext = ".pdf" if entry["source_type"].startswith("pdf") else ".html"
+    return config.RAW_DIR / f"{entry['doc_id']}{ext}"
+
+
+def fetch(entry: dict, robots_cache: dict, use_cache: bool) -> tuple[bytes, bool]:
+    """Return (raw bytes, fetched_from_network) for a corpus entry."""
+    raw_path = raw_path_for(entry)
     if use_cache and raw_path.exists():
         print(f"  cache {raw_path.name}")
-        return raw_path.read_text(encoding="utf-8")
+        return raw_path.read_bytes(), False
 
+    robots = _host_robots(entry["url"], robots_cache)
     if robots is not None and not robots.can_fetch(USER_AGENT, entry["url"]):
         raise PermissionError(f"robots.txt disallows {entry['url']}")
 
-    html = _get(entry["url"]).text
+    content = _get(entry["url"]).content
     config.RAW_DIR.mkdir(parents=True, exist_ok=True)
-    raw_path.write_text(html, encoding="utf-8")
-    return html
+    raw_path.write_bytes(content)
+    return content, True
+
+
+def fetched_date(entry: dict) -> str:
+    """Date the raw copy was fetched (file mtime), so cached rebuilds keep the
+    true "Last updated from sources" date."""
+    return datetime.fromtimestamp(raw_path_for(entry).stat().st_mtime).date().isoformat()
 
 
 # ---------------------------------------------------------------------------
@@ -325,15 +357,32 @@ def extract_amc(data: dict, entry: dict) -> tuple[str, list[Section]]:
 # ---------------------------------------------------------------------------
 # Orchestration
 # ---------------------------------------------------------------------------
-def extract(html: str, entry: dict, fetched_at: str) -> Document:
+def _extract_groww(raw: bytes, entry: dict) -> tuple[str, list[Section]]:
+    html = raw.decode("utf-8")
     data = _next_data(html)
     raw_json = config.RAW_DIR / f"{entry['doc_id']}.json"
     raw_json.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    if entry["source_type"] == "groww_amc":
+        return extract_amc(data, entry)
+    return extract_scheme(data, entry)
 
-    if entry["page_type"] == "amc":
-        title, sections = extract_amc(data, entry)
-    else:
-        title, sections = extract_scheme(data, entry)
+
+def _extractor(source_type: str):
+    """Pick the extractor for a source type (imported lazily so the Groww path
+    has no extra dependencies)."""
+    if source_type in ("groww_amc", "groww_scheme"):
+        return _extract_groww
+    if source_type in ("pdf_factsheet", "pdf_scheme_doc"):
+        from src.phase1_loading import pdf_extractor
+        return pdf_extractor.extract
+    if source_type == "html":
+        from src.phase1_loading import html_extractor
+        return html_extractor.extract
+    raise ValueError(f"Unknown source_type {source_type!r}")
+
+
+def extract(raw: bytes, entry: dict, fetched_at: str) -> Document:
+    title, sections = _extractor(entry["source_type"])(raw, entry)
 
     # De-duplicate identical sections, keep page order.
     seen, unique = set(), []
@@ -344,29 +393,30 @@ def extract(html: str, entry: dict, fetched_at: str) -> Document:
             unique.append(sec)
 
     return Document(doc_id=entry["doc_id"], url=entry["url"], scheme=entry["scheme"],
-                    page_type=entry["page_type"], title=title, sections=unique,
-                    fetched_at=fetched_at)
+                    page_type=entry["page_type"], title=title or entry.get("title", entry["scheme"]),
+                    sections=unique, fetched_at=fetched_at)
 
 
-def run(use_cache: bool = False) -> list[Document]:
+def run(use_cache: bool = False, fetch_only: bool = False) -> list[Document]:
     print("=== Phase 1: LOADING ===")
     config.RAW_DIR.mkdir(parents=True, exist_ok=True)
     config.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
-    needs_network = not use_cache or any(
-        not (config.RAW_DIR / f"{e['doc_id']}.html").exists() for e in config.CORPUS)
-    robots = load_robots() if needs_network else None
-
-    fetched_at = date.today().isoformat()
+    robots_cache: dict = {}
     documents: list[Document] = []
-    for i, entry in enumerate(config.CORPUS):
-        html = fetch(entry, robots, use_cache)
-        doc = extract(html, entry, fetched_at)
+    for entry in config.CORPUS:
+        raw, from_network = fetch(entry, robots_cache, use_cache)
+        if from_network:
+            time.sleep(DELAY_BETWEEN_REQUESTS)
+        if fetch_only:
+            print(f"  ✔ fetched {entry['doc_id']} ({len(raw):,} bytes)")
+            continue
+        doc = extract(raw, entry, fetched_date(entry))
         documents.append(doc)
         print(f"  ✔ {doc.title}: {len(doc.sections)} sections")
-        if needs_network and i < len(config.CORPUS) - 1:
-            time.sleep(DELAY_BETWEEN_REQUESTS)
 
+    if fetch_only:
+        return documents
     with config.DOCUMENTS_FILE.open("w", encoding="utf-8") as f:
         for doc in documents:
             f.write(doc.model_dump_json() + "\n")
@@ -377,9 +427,11 @@ def run(use_cache: bool = False) -> list[Document]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Phase 1: load the corpus pages.")
     parser.add_argument("--use-cache", action="store_true",
-                        help="reuse storage/raw/*.html instead of fetching")
+                        help="reuse storage/raw/* instead of fetching")
+    parser.add_argument("--fetch-only", action="store_true",
+                        help="download raw files only, no extraction")
     args = parser.parse_args()
-    run(use_cache=args.use_cache)
+    run(use_cache=args.use_cache, fetch_only=args.fetch_only)
     return 0
 
 

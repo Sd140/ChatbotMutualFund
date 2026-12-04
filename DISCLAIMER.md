@@ -4,7 +4,7 @@ The live prototype (https://chatbotmutualfund.vercel.app) shows this disclaimer 
 
 ## 1. Persistent footer (always visible under the question box)
 
-> Facts-only. No investment advice. Information is sourced from public Groww scheme pages and may change; please verify before investing. Do not share personal details.
+> Facts-only. No investment advice. Information is sourced from official public pages (Groww, HDFC Mutual Fund, SEBI, AMFI) and may change; please verify before investing. Do not share personal details.
 
 ## 2. Welcome screen note (under the three example questions)
 

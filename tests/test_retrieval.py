@@ -4,16 +4,15 @@ from pathlib import Path
 
 import pytest
 
+from scripts.eval_retrieval import matches
 from src.phase4_retrieval.retriever import retrieve
 
 ITEMS = json.loads((Path(__file__).parent / "eval_questions.json").read_text(encoding="utf-8"))
-IN_SCOPE = [i for i in ITEMS if "scheme" in i]
+IN_SCOPE = [i for i in ITEMS if "scheme" in i or "docs" in i]
 
 
 def _hit(item) -> bool:
-    r = retrieve(item["q"])
-    return any(c.metadata["scheme"] == item["scheme"]
-               and item["section_contains"] in c.metadata["section"].lower() for c in r.chunks)
+    return any(matches(item, c) for c in retrieve(item["q"]).chunks)
 
 
 @pytest.mark.index
@@ -36,9 +35,10 @@ def test_ambiguous_questions_need_scheme(item):
 
 
 @pytest.mark.index
-@pytest.mark.parametrize("item", [i for i in IN_SCOPE if i["scheme"] != "HDFC Mutual Fund"],
+@pytest.mark.parametrize("item", [i for i in IN_SCOPE if i.get("scheme") not in (None, "HDFC Mutual Fund")],
                          ids=lambda i: i["q"])
 def test_no_cross_scheme_leakage(item):
     r = retrieve(item["q"])
     if len(r.schemes) == 1:
-        assert all(c.metadata["scheme"] in (r.schemes[0], "HDFC Mutual Fund") for c in r.chunks)
+        assert all(c.metadata["scheme"] in (r.schemes[0], "HDFC Mutual Fund", "General")
+                   for c in r.chunks)

@@ -27,4 +27,4 @@ Ten questions asked to the **live prototype** (https://chatbotmutualfund.vercel.
 |---|---|---|
 | `My PAN is ABCDE1234F` | `pii_blocked` | Rejected before retrieval or the LLM; not logged or stored. The UI also blocks it before sending. |
 | `What is the exit load?` (no fund named) | `clarify` | Asks which of the four funds the user means. |
-| `What is the capital of France?` | `no_info` | "I couldn't find that in my official sources…" with the AMC overview link. |
+| `What is the capital of France?` | `no_info` | "I couldn't find that in my official sources…" with the HDFC Mutual Fund AMC overview link. |

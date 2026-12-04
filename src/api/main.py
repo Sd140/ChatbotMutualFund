@@ -36,6 +36,16 @@ SOURCE_NAMES = {
     "hdfc-flexi-cap": "HDFC Flexi Cap Fund",
     "hdfc-elss": "HDFC ELSS Tax Saver Fund",
     "hdfc-mid-cap": "HDFC Mid Cap Fund",
+    "hdfc-factsheet": "HDFC MF Factsheet (Oct 2026)",
+    "kim-large-cap": "KIM – HDFC Large Cap Fund",
+    "summary-flexi-cap": "Scheme Summary – HDFC Flexi Cap Fund",
+    "kim-elss": "KIM – HDFC ELSS Tax Saver",
+    "kim-mid-cap": "KIM – HDFC Mid Cap Fund",
+    "groww-help-cas-cams": "Groww Help – CAS from CAMS",
+    "groww-help-80c-proof": "Groww Help – 80C tax proof (ELSS)",
+    "sebi-riskometer": "SEBI – Understanding the Riskometer",
+    "amfi-investor-corner": "AMFI – Investor Corner",
+    "sebi-investor-education": "SEBI – Investor Education",
 }
 
 

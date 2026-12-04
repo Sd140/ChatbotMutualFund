@@ -4,7 +4,7 @@ The 15 official, public URLs selected as sources for the assistant. Machine-read
 
 - **Scope:** one AMC, HDFC Mutual Fund, and four schemes (Large Cap, Flexi Cap, ELSS Tax Saver and Mid Cap), all Direct Plan – Growth.
 - **Rules:**
-  - Only public pages from Groww, HDFC Mutual Fund, its registrar CAMS, and the regulator and industry body (SEBI and AMFI) are used.
+  - Only public pages from Groww, HDFC Mutual Fund, and the regulator and industry body (SEBI and AMFI) are used.
   - No third-party blogs and no app back-end screenshots.
   - Only these exact URLs are loaded; links on them are not followed.
 - **All 15 URLs were checked on 2026-12-04 and returned HTTP 200.**
@@ -33,13 +33,13 @@ The 15 official, public URLs selected as sources for the assistant. Machine-read
 
 | # | Source | URL | Used for |
 |---|---|---|---|
-| 11 | CAMS, Capital Gain & Capital Loss Statement (CAMS is HDFC MF's registrar) | https://www.camsonline.com/Investors/Statements/Capital-Gain&Capital-Loss-statement | How to get a capital-gains statement |
-| 12 | Groww Help Centre, Profit/Loss statement for tax | https://groww.in/help/my-account/ma-others/where-can-i-get-the-profit-loss-statement-for-tax | How to download the capital-gains statement on Groww |
+| 11 | Groww Help Centre, How to generate your Consolidated Account Statement (CAS) from CAMS (CAMS is HDFC MF's registrar) | https://groww.in/help/mutual-funds/mf-track-and-switch/how-to-generate-my-consolidated-account-statement--cas--from-the-cams-website--60 | How to get a consolidated mutual fund statement from CAMS |
+| 12 | Groww Help Centre, Tax proof for Section 80C | https://groww.in/help/my-account/ma-others/where-can-i-get-the-tax-proof-for-section-80c | How to download the ELSS statement (80C tax proof) on Groww |
 
 ## Investor education (regulator and industry body)
 
 | # | Source | URL | Used for |
 |---|---|---|---|
-| 13 | AMFI, Risk-o-meter | https://www.amfiindia.com/online-center/risk-o-meter | What the riskometer levels mean |
+| 13 | SEBI, Understanding the Riskometer | https://investor.sebi.gov.in/riskometer.html | What the riskometer is and its six risk levels |
 | 14 | AMFI, Investor Corner | https://www.amfiindia.com/investor | Educational link for refusals |
 | 15 | SEBI, Investor Education Reading Material | https://investor.sebi.gov.in/iematerial.html | Educational link for refusals |

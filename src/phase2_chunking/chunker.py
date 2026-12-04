@@ -105,21 +105,37 @@ def split_text(text: str, size: int = config.CHUNK_SIZE,
 # ---------------------------------------------------------------------------
 def chunk_document(doc: Document) -> list[Chunk]:
     chunks: list[Chunk] = []
+    used_ids: set[str] = set()
     for section in doc.sections:
         fact = is_fact_section(section)
-        if fact or len(section.text) <= config.SECTION_SPLIT_THRESHOLD:
+        # Sections are kept whole when short; long ones (incl. long fact
+        # sections from PDFs) are split so every chunk stays embeddable.
+        if len(section.text) <= config.SECTION_SPLIT_THRESHOLD:
             bodies = [section.text]
         else:
             bodies = split_text(section.text)
 
+        # Multi-scheme documents (the factsheet) tag sections with their own
+        # scheme; it goes into the metadata filter and the contextual prefix.
+        scheme = section.scheme or doc.scheme
+        context = doc.title if not section.scheme else f"{doc.title} | {section.scheme}"
+        base_id = f"{doc.doc_id}::{slugify(section.scheme or '')}{'::' if section.scheme else ''}" \
+                  f"{slugify(section.heading)}"
+
         for n, body in enumerate(bodies):
             label = section.heading if len(bodies) == 1 else f"{section.heading} (part {n + 1})"
+            chunk_id = f"{base_id}::{n}"
+            k = 1
+            while chunk_id in used_ids:  # same heading twice in one document
+                k += 1
+                chunk_id = f"{base_id}-{k}::{n}"
+            used_ids.add(chunk_id)
             chunks.append(Chunk(
-                chunk_id=f"{doc.doc_id}::{slugify(section.heading)}::{n}",
-                text=f"[{doc.title} | {label}]\n{body}",
+                chunk_id=chunk_id,
+                text=f"[{context} | {label}]\n{body}",
                 metadata=ChunkMetadata(
                     url=doc.url,
-                    scheme=doc.scheme,
+                    scheme=scheme,
                     page_type=doc.page_type,
                     section=section.heading,
                     fetched_at=doc.fetched_at,

@@ -11,6 +11,15 @@ from src import config
 from src.phase5_generation.guardrails import split_sentences
 
 URL = {d["doc_id"]: d["url"] for d in config.CORPUS}
+SCHEME_OF = {d["doc_id"]: d["scheme"] for d in config.CORPUS}
+
+
+def scheme_urls(doc_id: str) -> set[str]:
+    """Every corpus source that can legitimately answer about this doc's scheme:
+    its Groww page, its KIM / scheme summary, and the all-scheme factsheet."""
+    scheme = SCHEME_OF[doc_id]
+    urls = {d["url"] for d in config.CORPUS if d["scheme"] == scheme}
+    return urls | {config.FACTSHEET_URL} if scheme != "HDFC Mutual Fund" else urls
 
 
 def ask(client, question: str) -> dict:
@@ -26,7 +35,8 @@ def assert_well_formed(data: dict, expected_type: str, expected_url: str | None)
     if expected_url is None:
         assert data["source_url"] is None
     else:
-        assert data["source_url"] == expected_url
+        allowed = expected_url if isinstance(expected_url, set) else {expected_url}
+        assert data["source_url"] in allowed, data["source_url"]
         assert data["source_url"] in config.CORPUS_URLS
     if expected_type == "pii_blocked":
         assert data["last_updated"] is None
@@ -49,15 +59,19 @@ def assert_well_formed(data: dict, expected_type: str, expected_url: str | None)
 ])
 def test_factual_answers(client, question, doc_id, must_contain):
     data = ask(client, question)
-    assert_well_formed(data, "answer", URL[doc_id])
+    assert_well_formed(data, "answer", scheme_urls(doc_id))
     assert re.search(must_contain, data["answer"], re.IGNORECASE), data["answer"]
 
 
+STATEMENT_URLS = {URL["groww-help-cas-cams"], URL["groww-help-80c-proof"]}
+
+
 @pytest.mark.llm
-def test_statement_download_is_not_invented(client):
-    # Not covered by the 5 corpus pages (PRD open question 1).
-    data = ask(client, "How do I download my capital gains statement?")
-    assert data["type"] == "no_info"
+def test_statement_download_is_answered_from_official_help_pages(client):
+    data = ask(client, "How do I get a consolidated account statement for my mutual funds?")
+    assert data["type"] == "answer", data
+    assert data["source_url"] in STATEMENT_URLS, data["source_url"]
+    assert len(split_sentences(data["answer"])) <= 3
 
 
 # ---------------------------------------------------------------------------

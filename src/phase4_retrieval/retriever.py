@@ -80,8 +80,18 @@ def detect_schemes(question: str) -> list[str]:
     return found
 
 
+# Concept / definition questions ("What is an exit load?", "What does Very High
+# risk mean?") are answered from the investor-education sources and never need
+# a scheme, even though they mention a scheme-specific fact.
+CONCEPT_QUESTION = re.compile(
+    r"\bwhat (is|are) (a|an)\b|\bwhat does\b|\bmean(s|ing)?\b|\bexplain\b|"
+    r"\bdefin(e|ition)\b|\blevels?\b|\bin general\b|\bhow (is|are) .* (calculated|decided|measured)\b",
+    re.IGNORECASE,
+)
+
+
 def needs_scheme(question: str, schemes: list[str]) -> bool:
-    if schemes or AMC_LEVEL.search(question):
+    if schemes or AMC_LEVEL.search(question) or CONCEPT_QUESTION.search(question):
         return False
     return bool(SCHEME_SPECIFIC_FACTS.search(question))
 
@@ -89,7 +99,10 @@ def needs_scheme(question: str, schemes: list[str]) -> bool:
 def _where(schemes: list[str]) -> dict | None:
     if not schemes:
         return None
-    clauses = [{"scheme": s} for s in schemes] + [{"page_type": "amc"}]
+    # The named scheme(s), AMC-level content (Groww AMC page, factsheet intro)
+    # and scheme-agnostic help / education pages — never another scheme.
+    clauses = [{"scheme": s} for s in schemes] + [{"scheme": "HDFC Mutual Fund"},
+                                                  {"scheme": "General"}]
     return {"$or": clauses}
 
 

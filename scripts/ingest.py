@@ -28,7 +28,7 @@ def main() -> int:
 
     started = time.perf_counter()
 
-    banner("STAGE 1/3 · LOADING  — fetch 5 Groww pages → documents.jsonl")
+    banner("STAGE 1/3 · LOADING  — fetch 15 official sources (HTML + PDF) → documents.jsonl")
     documents = loader.run(use_cache=args.use_cache)
 
     banner("STAGE 2/3 · CHUNKING — sections → fact + prose chunks → chunks.jsonl")

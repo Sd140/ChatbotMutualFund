@@ -62,10 +62,11 @@ def _templated(kind: str, text: str, source_url: str | None) -> ChatResponse:
 
 
 def factsheet_for(question: str) -> str:
+    """Official HDFC MF factsheet (covers every scheme's performance)."""
     schemes = detect_schemes(question)
     if len(schemes) == 1:
-        return config.FACTSHEET_URLS.get(schemes[0], config.AMC_URL)
-    return config.AMC_URL
+        return config.FACTSHEET_URLS.get(schemes[0], config.FACTSHEET_URL)
+    return config.FACTSHEET_URL
 
 
 # ---------------------------------------------------------------------------

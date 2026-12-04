@@ -1,6 +1,6 @@
 # HDFC Mutual Fund FAQ Assistant (Groww)
 
-A small **facts-only** RAG chatbot that answers questions about four HDFC Mutual Fund schemes (expense ratio, exit load, minimum SIP, ELSS lock-in, riskometer, benchmark, fund managers and more), using **only** five public Groww pages. Every answer cites exactly one source link and ends with "Last updated from sources: <date>". It never gives investment advice.
+A small **facts-only** RAG chatbot that answers questions about four HDFC Mutual Fund schemes (expense ratio, exit load, minimum SIP, ELSS lock-in, riskometer, benchmark, fund managers and more), using **only** 15 official public sources (Groww scheme pages, HDFC Mutual Fund's factsheet and scheme documents, Groww Help statement guides, and SEBI/AMFI investor-education pages). Every answer cites exactly one source link and ends with "Last updated from sources: <date>". It never gives investment advice.
 
 **Live demo:** https://chatbotmutualfund.vercel.app
 
@@ -35,7 +35,7 @@ Each RAG stage is its own module and can be run on its own:
 
 ```
 INGESTION (offline, `python scripts/ingest.py`)
-  1. LOADING    src/phase1_loading/loader.py      5 Groww URLs → documents.jsonl
+  1. LOADING    src/phase1_loading/loader.py      15 sources (Groww JSON, PDF, HTML) → documents.jsonl
   2. CHUNKING   src/phase2_chunking/chunker.py    fact + prose chunks → chunks.jsonl
   3. EMBEDDING  src/phase3_embedding/embedder.py  all-MiniLM-L6-v2 (ONNX) → ChromaDB
 
@@ -46,17 +46,16 @@ QUERY (online, per question, FastAPI)
   6. API + UI   src/api/main.py, public/          chat UI at http://localhost:8000
 ```
 
-**Corpus** (nothing else is fetched; links are never followed):
+**Corpus**: 15 official public sources (full list in [SOURCES.md](SOURCES.md) / [sources.csv](sources.csv)). Nothing else is fetched, and links on these pages are never followed.
 
-| Page | URL |
-|---|---|
-| AMC overview | https://groww.in/mutual-funds/amc/hdfc-mutual-funds |
-| HDFC Large Cap Fund | https://groww.in/mutual-funds/hdfc-large-cap-fund-direct-growth |
-| HDFC Flexi Cap Fund | https://groww.in/mutual-funds/hdfc-equity-fund-direct-growth |
-| HDFC ELSS Tax Saver Fund | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth |
-| HDFC Mid Cap Fund | https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth |
+| Group | Sources | Extractor |
+|---|---|---|
+| Groww scheme pages (5) | AMC overview + the 4 scheme pages | `loader.py` (page's embedded `__NEXT_DATA__` JSON) |
+| HDFC MF official documents (5) | Factsheet (Oct 2026), KIMs for Large Cap / ELSS / Mid Cap, Flexi Cap scheme summary | `pdf_extractor.py` (pypdf; performance tables excluded) |
+| Statement guides (2) | Groww Help: CAS from CAMS; Section 80C tax proof / capital-gains report | `html_extractor.py` |
+| Investor education (3) | SEBI riskometer, AMFI Investor Corner, SEBI reading material | `html_extractor.py` |
 
-These five pages power the live bot today. The full list of 15 official sources is in [SOURCES.md](SOURCES.md) / [sources.csv](sources.csv); sources 6–15 (HDFC MF factsheet and scheme PDFs, CAMS and Groww Help statement pages, AMFI/SEBI education pages) are being ingested.
+Index: 15 documents → 279 chunks → 279 vectors. Retrieval eval: 29/29 in-scope questions hit in the top 4.
 
 ## Setup
 
@@ -122,13 +121,14 @@ Tests marked `index` are skipped until `scripts/ingest.py` has been run; `llm` t
 6. **No performance claims:** "What were the 3-year returns of HDFC ELSS?" points to the scheme page, with no numbers.
 7. **Ambiguity:** "What is the exit load?" asks which fund you mean.
 8. **Privacy:** type "My PAN is ABCDE1234F". The page blocks it before sending, and the server blocks it as well.
-9. **Out of scope:** "What is the capital of France?" gets the "Not in sources" reply.
+9. **Statements:** "How do I download my capital gains statement on Groww?" gives the Reports → Tax → Mutual Fund – Capital Gains steps from Groww Help.
+10. **Out of scope:** "What is the capital of France?" gets the "Not in sources" reply.
 
 ## PRD acceptance criteria
 
 | Criterion (PRD §10) | Status | Evidence |
 |---|---|---|
-| Only the 5 URLs are loaded; no internal links followed | ✅ | `loader.py` iterates `config.CORPUS` only; request log shows 5 URLs + robots.txt |
+| Only the listed URLs are loaded; no internal links followed | ✅ | `loader.py` iterates `config.CORPUS` only (15 sources); request log shows only those URLs + each site's robots.txt |
 | Loading, Chunking, Embedding, Retrieval are separate modules | ✅ | `src/phase1_loading` … `src/phase4_retrieval`; `scripts/ingest.py` stage banners |
 | Answers ≤ 3 sentences, one corpus link, "Last updated from sources" | ✅ | `test_e2e.py::test_factual_answers` |
 | Buy/sell questions get a polite refusal with an educational link | ✅ | `test_e2e.py::test_advice_is_refused` |
@@ -171,9 +171,8 @@ Runtime behavior on Vercel (`VERCEL=1`):
 
 ## Known limitations
 
-- **Statement downloads:** none of the 5 ingested pages explains how to download account or capital-gains statements (PRD open question 1). The official sources for this, the CAMS capital-gains statement page and the Groww Help Centre P&L statement page (sources 11–12 in [SOURCES.md](SOURCES.md)), are now identified and pending ingestion; until then the live bot answers "not in sources".
-- **Factsheet and educational links:** the 5 ingested pages have no factsheet link, so performance questions link to the scheme page and refusals link to the AMC overview. The HDFC MF factsheet (source 6) and AMFI/SEBI education pages (sources 13–15) are now identified and pending ingestion; until then those links stay as they are. Both are set in `src/config.py` (`FACTSHEET_URLS`, `EDUCATION_URL`).
-- **hdfcfund.com blocks automated access:** its HTML scheme pages return HTTP 403 to scripted requests, so official HDFC information is taken from its published PDFs (factsheet, KIMs, scheme summary) on `files.hdfcfund.com`.
+- **Sources from different dates:** HDFC's documents are dated (KIMs May 2024–Nov 2025, factsheet Oct 31 2026), so a figure such as the expense ratio can differ between a document and the Groww page. The prompt prefers the Groww page for values that change over time, and every answer cites the source it used.
+- **Riskometer images:** some PDFs show the riskometer only as an image; the level is taken from the text where it exists (Groww pages, factsheet risk-o-meter table).
 - **One link per answer:** a comparison such as "expense ratio of Large Cap vs Mid Cap" is answered correctly but cites only one of the two pages.
 - **General "how do I start a SIP?"** questions without a fund name are treated as needing a scheme and get the "which fund?" reply.
 - **Freshness:** data is as of the last ingest. Re-run `python scripts/ingest.py` to refresh it.

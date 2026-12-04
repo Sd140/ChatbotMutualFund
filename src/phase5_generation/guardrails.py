@@ -41,7 +41,7 @@ PERFORMANCE_PATTERNS = re.compile(
     r"\b(returns?|cagr|xirr|performance|performed|performing|outperform\w*|"
     r"how much (will|would|can) i (earn|get|make)|past (\d+ )?years?|nav (growth|history)|"
     r"grow(n|th)? (of|in) (my )?(money|investment)|beat(s)? the (market|index|benchmark)|"
-    r"profit|gains? (of|in|from) the fund)\b",
+    r"(profit|gains?) (of|in|from|on) (the |this |my )?(fund|scheme|investment))\b",
     re.IGNORECASE,
 )
 ADVICE_PATTERNS = re.compile(
