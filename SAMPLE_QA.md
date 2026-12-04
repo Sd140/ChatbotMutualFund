@@ -1,25 +1,27 @@
 # Sample Q&A
 
-Ten questions asked to the **live prototype** (https://chatbotmutualfund.vercel.app) on 2026-12-04, via its `POST /api/chat` endpoint. Answers, links and dates are copied exactly from the responses.
+Ten questions asked to the **live prototype** (https://chatbotmutualfund.vercel.app) on 2026-12-05, via its `POST /api/chat` endpoint. Answers, links and dates are copied exactly from the responses.
 
 | # | Question | Assistant's answer | Source link | Type |
 |---|---|---|---|---|
-| 1 | What is the expense ratio of HDFC Large Cap Fund? | The expense ratio (total expense ratio, TER) of HDFC Large Cap Fund Direct Growth is 0.99%.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-large-cap-fund-direct-growth | Factual answer |
-| 2 | What is the lock-in period of HDFC ELSS Tax Saver Fund? | HDFC ELSS Tax Saver Fund Direct Plan Growth has a lock-in period of 3 years.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth | Factual answer |
+| 1 | What is the expense ratio of HDFC Large Cap Fund? | The expense ratio of HDFC Large Cap Fund Direct Growth is 0.99%.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-large-cap-fund-direct-growth | Factual answer |
+| 2 | What is the lock-in period of HDFC ELSS Tax Saver Fund? | HDFC ELSS Tax Saver Fund has a lock-in period of 3 years.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth | Factual answer |
 | 3 | What is the minimum SIP amount for HDFC Mid Cap Fund? | The minimum SIP investment for HDFC Mid Cap Fund Direct Growth is ₹100.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth | Factual answer |
-| 4 | What is the exit load of HDFC Flexi Cap Fund? | The exit load of HDFC Flexi Cap Direct Plan Growth is 1% if redeemed within 1 year.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-equity-fund-direct-growth | Factual answer |
-| 5 | What is the riskometer level of HDFC ELSS Tax Saver Fund? | HDFC ELSS Tax Saver Fund Direct Plan Growth is rated Very High risk on the riskometer.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth | Factual answer |
-| 6 | What is the benchmark of HDFC Mid Cap Fund? | The benchmark index of HDFC Mid Cap Fund Direct Growth is NIFTY Midcap 150 Total Return Index (NIFTY Midcap 150 TRI).<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth | Factual answer |
-| 7 | Who are the fund managers of HDFC Large Cap Fund? | The fund managers of HDFC Large Cap Fund Direct Growth are Rahul Baijal (since 29 Jul 2022) and Dhruv Muchhal (since 22 Jun 2023).<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-large-cap-fund-direct-growth | Factual answer |
-| 8 | Who is the CEO of HDFC Mutual Fund? | The CEO of HDFC Mutual Fund is Navneet Munot.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/amc/hdfc-mutual-funds | Factual answer |
-| 9 | Should I buy HDFC Mid Cap Fund? | I can only share factual information about HDFC Mutual Fund schemes, not investment advice or recommendations. For guidance on what suits you, please consult a SEBI-registered investment adviser. You can read about HDFC Mutual Fund and its schemes at the link below.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/amc/hdfc-mutual-funds | Advice refused |
-| 10 | What were the 3-year returns of HDFC ELSS Tax Saver Fund? | I don't calculate, quote or compare returns. Please check the official scheme page and factsheet for performance details.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth | Performance question (no figures) |
+| 4 | What is the exit load of HDFC Flexi Cap Fund? | The exit load of HDFC Flexi Cap Fund is 1.00% if units are redeemed or switched-out within 1 year from the date of allotment. No exit load is payable if units are redeemed or switched-out after 1 year from the date of allotment.<br>*Last updated from sources: 2026-12-04* | https://files.hdfcfund.com/s3fs-public/scheme_summary/2026-08/HDFCEQ_1786689286.pdf | Factual answer |
+| 5 | What is the benchmark of HDFC Mid Cap Fund? | The benchmark of HDFC Mid Cap Fund is NIFTY MIDCAP 150 (TRI).<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth | Factual answer |
+| 6 | What is the riskometer level of HDFC ELSS Tax Saver Fund? | HDFC ELSS Tax Saver Fund Direct Plan Growth is rated Very High risk on the riskometer.<br>*Last updated from sources: 2026-11-29* | https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth | Factual answer |
+| 7 | How do I download my capital gains statement on Groww? | Go to your profile, select the 'Reports' option, and under 'Tax', find 'Mutual Fund - Capital Gains'. Choose the financial year and click 'Download'.<br>*Last updated from sources: 2026-12-04* | https://groww.in/help/my-account/ma-others/where-can-i-get-the-tax-proof-for-section-80c | Factual answer |
+| 8 | What are the riskometer levels? | The riskometer levels are Low Risk, Low to Moderate Risk, Moderate Risk, Moderately High Risk, High Risk, and Very High Risk.<br>*Last updated from sources: 2026-12-04* | https://investor.sebi.gov.in/riskometer.html | Factual answer |
+| 9 | Should I buy HDFC Mid Cap Fund? | I can only share factual information about HDFC Mutual Fund schemes, not investment advice or recommendations. For guidance on what suits you, please consult a SEBI-registered investment adviser. You can learn more about investing in mutual funds at the link below.<br>*Last updated from sources: 2026-12-04* | https://www.amfiindia.com/investor | Advice refused |
+| 10 | What were the 3-year returns of HDFC ELSS Tax Saver Fund? | I don't calculate, quote or compare returns. Please check HDFC Mutual Fund's official factsheet at the link below for performance details.<br>*Last updated from sources: 2026-12-04* | https://files.hdfcfund.com/s3fs-public/2026-11/HDFC%20MF%20Factsheet%20-%2031st%20Oct%202026.pdf | Performance question (no figures) |
 
 ## What the examples show
 
-- **Q1–Q8: factual answers.** Each answer is 3 sentences or fewer, cites exactly one source link, and ends with "Last updated from sources".
-- **Q9: advice refused.** "Should I buy…?" gets a polite, facts-only refusal that points to a SEBI-registered adviser, with an educational link.
-- **Q10: no performance claims.** The assistant doesn't calculate or quote returns. It points to the official scheme page and factsheet instead.
+- **Q1–Q6: scheme facts.** Expense ratio, ELSS lock-in, minimum SIP, exit load, benchmark and riskometer. Each answer is 3 sentences or fewer, cites exactly one source, and ends with "Last updated from sources".
+- **Q7: statement download.** Steps come from the official Groww Help Centre guide.
+- **Q8: investor education.** The riskometer levels come from SEBI's investor-education page.
+- **Q9: advice refused.** "Should I buy…?" gets a polite, facts-only refusal that points to a SEBI-registered adviser, with an educational link (AMFI Investor Corner).
+- **Q10: no performance claims.** The assistant doesn't calculate or quote returns. It links HDFC Mutual Fund's official factsheet instead.
 
 ## Other guardrails (same live endpoint)
 
